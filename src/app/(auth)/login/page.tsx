@@ -1,0 +1,198 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { createClient } from '@/lib/supabase/client';
+import { cn } from '@/lib/utils';
+
+type Mode = 'signin' | 'signup';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = searchParams.get('next') ?? '/collection';
+  const authError = searchParams.get('error');
+
+  const [mode, setMode] = useState<Mode>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [message, setMessage] = useState<string | null>(
+    authError ? 'Sign-in failed. Try again.' : null,
+  );
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setStatus('loading');
+    setMessage(null);
+
+    const supabase = createClient();
+    const cleanEmail = email.trim();
+
+    try {
+      if (mode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+        });
+        if (error) throw error;
+
+        if (data.session) {
+          router.push(next);
+          router.refresh();
+          return;
+        }
+
+        // Email confirmation still enabled in Supabase project settings
+        setStatus('idle');
+        setMode('signin');
+        setMessage(
+          'Account created. Turn off “Confirm email” in Supabase Auth (or confirm the email), then sign in.',
+        );
+        return;
+      }
+
+      const { error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (error) throw error;
+
+      router.push(next);
+      router.refresh();
+    } catch (err) {
+      setStatus('error');
+      setMessage(err instanceof Error ? err.message : 'Something went wrong');
+    }
+  }
+
+  return (
+    <div className="relative flex min-h-svh items-center justify-center px-4">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_oklch(0.92_0.04_200)_0%,_transparent_55%),radial-gradient(ellipse_at_bottom_right,_oklch(0.94_0.05_85)_0%,_transparent_45%)]"
+      />
+      <Card className="relative w-full max-w-md border-border/80 shadow-sm">
+        <CardHeader className="space-y-3">
+          <div className="inline-flex size-10 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+            PS
+          </div>
+          <div>
+            <CardTitle className="text-2xl tracking-tight">Pokestash</CardTitle>
+            <CardDescription className="mt-1.5">
+              {mode === 'signin'
+                ? 'Sign in with email and password.'
+                : 'Create a test account with any email.'}
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            <button
+              type="button"
+              className={cn(
+                'h-8 rounded-md text-sm font-medium transition-colors',
+                mode === 'signin'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => {
+                setMode('signin');
+                setStatus('idle');
+                setMessage(null);
+              }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              className={cn(
+                'h-8 rounded-md text-sm font-medium transition-colors',
+                mode === 'signup'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => {
+                setMode('signup');
+                setStatus('idle');
+                setMessage(null);
+              }}
+            >
+              Register
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                placeholder="you@example.com"
+                value={email}
+                onValueChange={setEmail}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete={
+                  mode === 'signup' ? 'new-password' : 'current-password'
+                }
+                required
+                minLength={6}
+                placeholder="At least 6 characters"
+                value={password}
+                onValueChange={setPassword}
+              />
+            </div>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={status === 'loading'}
+            >
+              {status === 'loading' ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {mode === 'signup' ? 'Creating…' : 'Signing in…'}
+                </>
+              ) : mode === 'signup' ? (
+                'Create account'
+              ) : (
+                'Sign in'
+              )}
+            </Button>
+          </form>
+
+          {message ? (
+            <p
+              className={
+                status === 'error'
+                  ? 'text-sm text-destructive'
+                  : 'text-sm text-muted-foreground'
+              }
+            >
+              {message}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
