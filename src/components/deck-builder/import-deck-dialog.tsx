@@ -24,20 +24,26 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { useCardPrintings, useCreateDeckFromCards, useParseImport } from "@/hooks/use-deck-import";
+import {
+  useCardPrintings,
+  useCreateDeckFromCards,
+  useParseImport,
+} from "@/hooks/use-deck-import";
 import type { CardPrinting } from "@/lib/cards/printings";
 import { detectSource, SUPPORTED_SOURCES } from "@/lib/decks/detect-source";
-import type { ImportCardPreview, ImportEntry, ImportSection, ParsedImport } from "@/lib/decks/import-types";
+import type {
+  ImportCardPreview,
+  ImportEntry,
+  ImportSection,
+  ParsedImport,
+} from "@/lib/decks/import-types";
 import type { CollectionLocation, DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +72,8 @@ export function importInputError(input: string): string | null {
   if (source.kind === "unsupported-url") {
     return `We don't recognise that link yet. Supported: ${SUPPORTED_SOURCES.join(", ")}.`;
   }
-  if (source.kind === "unknown") return "Paste a supported link or a decklist with one card per line.";
+  if (source.kind === "unknown")
+    return "Paste a supported link or a decklist with one card per line.";
   return null;
 }
 
@@ -79,7 +86,9 @@ function PrintingPicker({
 }) {
   const [open, setOpen] = useState(false);
   const printings = useCardPrintings(entry.card?.name ?? entry.name, open);
-  const label = entry.card ? `${entry.card.setCode} ${entry.card.number}` : "Choose a printing";
+  const label = entry.card
+    ? `${entry.card.setCode} ${entry.card.number}`
+    : "Choose a printing";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -100,7 +109,9 @@ function PrintingPicker({
         }
       />
       <PopoverContent side="bottom" align="end" className="w-80 p-1.5">
-        <div className="px-1.5 pt-1 pb-1.5 text-xs font-semibold">Printings of {entry.card?.name ?? entry.name}</div>
+        <div className="px-1.5 pt-1 pb-1.5 text-xs font-semibold">
+          Printings of {entry.card?.name ?? entry.name}
+        </div>
         <div className="max-h-72 space-y-0.5 overflow-y-auto">
           {printings.isLoading ? (
             <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
@@ -108,9 +119,13 @@ function PrintingPicker({
               Loading printings…
             </div>
           ) : printings.error ? (
-            <p className="py-6 text-center text-xs text-destructive">{printings.error.message}</p>
+            <p className="py-6 text-center text-xs text-destructive">
+              {printings.error.message}
+            </p>
           ) : !printings.data?.length ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">No printings found.</p>
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No printings found.
+            </p>
           ) : (
             printings.data.map((p) => {
               const active = entry.card?.id === p.id;
@@ -129,11 +144,20 @@ function PrintingPicker({
                 >
                   <span className="relative h-10 w-7 shrink-0 overflow-hidden rounded-[3px] bg-muted">
                     {p.imageSmall ? (
-                      <Image src={p.imageSmall} alt="" fill sizes="28px" className="object-cover" unoptimized />
+                      <Image
+                        src={p.imageSmall}
+                        alt=""
+                        fill
+                        sizes="28px"
+                        className="object-cover"
+                        unoptimized
+                      />
                     ) : null}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-medium">{p.setName}</span>
+                    <span className="block truncate text-xs font-medium">
+                      {p.setName}
+                    </span>
                     <span className="block text-[11px] text-muted-foreground">
                       {p.setCode} {p.number}
                       {p.releaseDate ? ` · ${p.releaseDate.slice(0, 4)}` : ""}
@@ -144,7 +168,9 @@ function PrintingPicker({
                       Standard
                     </Badge>
                   ) : null}
-                  {active ? <Check className="size-3.5 shrink-0 text-primary" /> : null}
+                  {active ? (
+                    <Check className="size-3.5 shrink-0 text-primary" />
+                  ) : null}
                 </button>
               );
             })
@@ -173,7 +199,14 @@ function ReviewRow({
     >
       <span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-[3px] bg-muted">
         {entry.card?.imageSmall ? (
-          <Image src={entry.card.imageSmall} alt="" fill sizes="32px" className="object-cover" unoptimized />
+          <Image
+            src={entry.card.imageSmall}
+            alt=""
+            fill
+            sizes="32px"
+            className="object-cover"
+            unoptimized
+          />
         ) : (
           <span className="flex h-full items-center justify-center text-amber-600">
             <AlertTriangle className="size-3.5" />
@@ -181,7 +214,9 @@ function ReviewRow({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{entry.card?.name ?? entry.name}</span>
+        <span className="block truncate text-sm font-medium">
+          {entry.card?.name ?? entry.name}
+        </span>
         <span className="block truncate text-[11px] text-muted-foreground">
           {entry.card
             ? entry.card.setName
@@ -198,7 +233,9 @@ function ReviewRow({
         >
           <Minus className="size-3" />
         </Button>
-        <span className="w-5 text-center text-sm font-semibold tabular-nums">{entry.count}</span>
+        <span className="w-5 text-center text-sm font-semibold tabular-nums">
+          {entry.count}
+        </span>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -239,13 +276,18 @@ function ReviewStep({
 
   function update(key: string, patch: Partial<ImportEntry> | null) {
     setEntries((prev) =>
-      patch === null ? prev.filter((e) => e.key !== key) : prev.map((e) => (e.key === key ? { ...e, ...patch } : e)),
+      patch === null
+        ? prev.filter((e) => e.key !== key)
+        : prev.map((e) => (e.key === key ? { ...e, ...patch } : e)),
     );
   }
 
   function submit() {
     const cards = entries
-      .filter((e): e is ImportEntry & { card: ImportCardPreview } => !!e.card && e.count > 0)
+      .filter(
+        (e): e is ImportEntry & { card: ImportCardPreview } =>
+          !!e.card && e.count > 0,
+      )
       .map((e) => ({ cardId: e.card.id, quantity: e.count }));
     create.mutate(
       {
@@ -257,7 +299,10 @@ function ReviewStep({
       {
         onSuccess: ({ deckId, addedToCollection, collectionError }) => {
           if (collectionError) {
-            toast.warning("Deck created, but the collection couldn't be updated", { description: collectionError });
+            toast.warning(
+              "Deck created, but the collection couldn't be updated",
+              { description: collectionError },
+            );
           } else if (addToCollection) {
             toast.success(
               addedToCollection
@@ -277,7 +322,12 @@ function ReviewStep({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label="Back to paste">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onBack}
+          aria-label="Back to paste"
+        >
           <ArrowLeft className="size-4" />
         </Button>
         <Input
@@ -294,7 +344,9 @@ function ReviewStep({
               onClick={() => setFormat(value)}
               className={cn(
                 "rounded-md px-2.5 py-0.5 text-xs font-medium capitalize transition",
-                format === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                format === value
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {value}
@@ -304,7 +356,9 @@ function ReviewStep({
         <span
           className={cn(
             "ml-auto rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums",
-            total === 60 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700",
+            total === 60
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-amber-50 text-amber-700",
           )}
         >
           {total}/60
@@ -326,9 +380,9 @@ function ReviewStep({
       {skipped.length ? (
         <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          {skipped.length} {skipped.length === 1 ? "card" : "cards"} ({skippedCount}{" "}
-          {skippedCount === 1 ? "copy" : "copies"}) couldn&apos;t be matched. Choose a printing, or they&apos;ll
-          be skipped.
+          {skipped.length} {skipped.length === 1 ? "card" : "cards"} (
+          {skippedCount} {skippedCount === 1 ? "copy" : "copies"}) couldn&apos;t
+          be matched. Choose a printing, or they&apos;ll be skipped.
         </p>
       ) : null}
 
@@ -347,7 +401,9 @@ function ReviewStep({
                   <ReviewRow
                     key={entry.key}
                     entry={entry}
-                    onCount={(next) => update(entry.key, next <= 0 ? null : { count: next })}
+                    onCount={(next) =>
+                      update(entry.key, next <= 0 ? null : { count: next })
+                    }
                     onChoose={(card) => update(entry.key, { card })}
                   />
                 ))}
@@ -359,14 +415,27 @@ function ReviewStep({
 
       <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center">
         <label className="flex flex-1 flex-wrap items-center gap-2 text-sm">
-          <Checkbox checked={addToCollection} onCheckedChange={(v) => setAddToCollection(Boolean(v))} />
+          <Checkbox
+            checked={addToCollection}
+            onCheckedChange={(v) => setAddToCollection(Boolean(v))}
+          />
           <span>Also add missing copies to my collection</span>
           {addToCollection ? (
-            <LocationToggle value={location} onChange={setLocation} className="w-48" />
+            <LocationToggle
+              value={location}
+              onChange={setLocation}
+              className="w-48"
+            />
           ) : null}
         </label>
-        <Button onClick={submit} disabled={create.isPending || total === 0} className="shrink-0">
-          {create.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+        <Button
+          onClick={submit}
+          disabled={create.isPending || total === 0}
+          className="shrink-0"
+        >
+          {create.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : null}
           {create.isPending ? "Creating…" : "Create deck"}
         </Button>
       </div>
@@ -378,12 +447,23 @@ function PasteStep({
   initialInput,
   autoStart,
   onParsed,
+  onCancel,
 }: {
   initialInput: string;
   autoStart: boolean;
   onParsed: (parsed: ParsedImport, input: string) => void;
+  onCancel?: () => void;
 }) {
-  const [input, setInput] = useState(initialInput);
+  const [mode, setMode] = useState<"link" | "text">(() =>
+    detectSource(initialInput).kind === "text" ? "text" : "link",
+  );
+  const [linkInput, setLinkInput] = useState(
+    mode === "link" ? initialInput : "",
+  );
+  const [textInput, setTextInput] = useState(
+    mode === "text" ? initialInput : "",
+  );
+  const input = mode === "link" ? linkInput : textInput;
   const [error, setError] = useState<string | null>(null);
   const { mutate, isPending } = useParseImport();
   const started = useRef(false);
@@ -395,7 +475,10 @@ function PasteStep({
       return;
     }
     setError(null);
-    mutate(text, { onSuccess: (result) => onParsed(result, text), onError: (err) => setError(err.message) });
+    mutate(text, {
+      onSuccess: (result) => onParsed(result, text),
+      onError: (err) => setError(err.message),
+    });
   }
 
   useEffect(() => {
@@ -407,14 +490,29 @@ function PasteStep({
     });
   }, [autoStart, initialInput, onParsed, mutate]);
 
-  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+  function handlePaste(
+    event: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) {
     const text = event.clipboardData.getData("text").trim();
     const source = detectSource(text);
     if (source.kind === "limitless-list" || source.kind === "play-limitless") {
       event.preventDefault();
-      setInput(text);
+      setMode("link");
+      setLinkInput(text);
       run(text);
+    } else if (source.kind === "text" && mode === "link") {
+      // A one-line input would flatten a pasted decklist, so move it to the export tab.
+      event.preventDefault();
+      setMode("text");
+      setTextInput(text);
+      setError(null);
     }
+  }
+
+  function edit(value: string) {
+    if (mode === "link") setLinkInput(value);
+    else setTextInput(value);
+    if (error) setError(null);
   }
 
   if (isPending) {
@@ -427,99 +525,147 @@ function PasteStep({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <Textarea
-        autoFocus
-        value={input}
-        onChange={(e) => {
-          setInput(e.target.value);
-          if (error) setError(null);
-        }}
-        onPaste={handlePaste}
-        placeholder={"Paste a Limitless link or a TCG Live decklist\n\nhttps://limitlesstcg.com/decks/list/31414\n\nor\n\nPokémon: 12\n4 Dreepy TWM 128\n…"}
-        className="min-h-48 font-mono text-xs"
-        aria-invalid={error ? true : undefined}
-      />
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">Supported:</span>
-        {SUPPORTED_SOURCES.map((s) => (
-          <Badge key={s} variant="outline" className="gap-1 text-[11px] font-normal">
-            {s.startsWith("TCG") ? <ClipboardPaste className="size-3" /> : <Link2 className="size-3" />}
-            {s}
-          </Badge>
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(input);
+      }}
+    >
+      <div className="flex gap-1 border-b">
+        {(
+          [
+            ["link", "Limitless link", Link2],
+            ["text", "TCG Live export", ClipboardPaste],
+          ] as const
+        ).map(([value, label, Icon]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => {
+              setMode(value);
+              setError(null);
+            }}
+            aria-pressed={mode === value}
+            className={cn(
+              "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition",
+              mode === value
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="size-3.5" />
+            {label}
+          </button>
         ))}
-        <Button className="ml-auto" onClick={() => run(input)} disabled={!input.trim()}>
+      </div>
+
+      {mode === "link" ? (
+        <div className="space-y-1.5">
+          <Input
+            autoFocus
+            value={linkInput}
+            onValueChange={edit}
+            onPaste={handlePaste}
+            placeholder="Paste a Limitless decklist URL…"
+            className="h-10"
+            aria-invalid={error ? true : undefined}
+          />
+          <p className="text-xs text-muted-foreground">
+            e.g. https://limitlesstcg.com/decks/list/31414 or a
+            play.limitlesstcg.com player decklist
+          </p>
+        </div>
+      ) : (
+        <Textarea
+          autoFocus
+          value={textInput}
+          onChange={(e) => edit(e.target.value)}
+          onPaste={handlePaste}
+          placeholder={
+            "Paste a TCG Live deck export\n\nPokémon: 12\n4 Dreepy TWM 128\n3 Drakloak TWM 129\n…"
+          }
+          className="max-h-[45vh] min-h-48 font-mono text-xs"
+          aria-invalid={error ? true : undefined}
+        />
+      )}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+        {onCancel ? (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button type="submit" disabled={!input.trim()}>
           Import
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
-export function ImportDeckDialog({
-  open,
-  onOpenChange,
+export const IMPORT_COPY = {
+  paste: {
+    title: "Import a deck",
+    description:
+      "Paste a decklist link or a TCG Live export. We'll match every card for you to review.",
+  },
+  review: {
+    title: "Review imported deck",
+    description:
+      "Check counts and printings before creating the deck. You can change expansions later too.",
+  },
+} as const;
+
+/** Paste then review steps, without the dialog chrome. */
+export function ImportDeckPanel({
   initialInput = "",
   autoStart = false,
   defaultFormat = "standard",
+  onReviewChange,
+  onCreated,
+  onCancel,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   initialInput?: string;
   autoStart?: boolean;
   defaultFormat?: DeckFormat;
+  onReviewChange?: (reviewing: boolean) => void;
+  onCancel?: () => void;
+  /** Called after the deck is created, before navigating to it. */
+  onCreated?: () => void;
 }) {
   const router = useRouter();
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [lastInput, setLastInput] = useState<string | null>(null);
-  const handleParsed = useCallback((result: ParsedImport, input: string) => {
-    setParsed(result);
-    setLastInput(input);
-  }, []);
+  const handleParsed = useCallback(
+    (result: ParsedImport, input: string) => {
+      setParsed(result);
+      setLastInput(input);
+      onReviewChange?.(true);
+    },
+    [onReviewChange],
+  );
 
-  function handleOpenChange(next: boolean) {
-    if (!next) {
-      setParsed(null);
-      setLastInput(null);
-    }
-    onOpenChange(next);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className={cn(
-          "flex max-h-[88vh] flex-col gap-3 overflow-hidden",
-          parsed ? "h-[88vh] sm:max-w-3xl" : "sm:max-w-xl",
-        )}
-      >
-        <DialogHeader>
-          <DialogTitle>{parsed ? "Review imported deck" : "Import a deck"}</DialogTitle>
-          <DialogDescription>
-            {parsed
-              ? "Check counts and printings before creating the deck. You can change expansions later too."
-              : "Paste a decklist link or a TCG Live export. We'll match every card for you to review."}
-          </DialogDescription>
-        </DialogHeader>
-        {parsed ? (
-          <ReviewStep
-            parsed={parsed}
-            defaultFormat={defaultFormat}
-            onBack={() => setParsed(null)}
-            onCreated={(deckId) => {
-              handleOpenChange(false);
-              router.push(`/decks/${deckId}`);
-            }}
-          />
-        ) : (
-          <PasteStep
-            initialInput={lastInput ?? initialInput}
-            autoStart={autoStart && lastInput === null}
-            onParsed={handleParsed}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+  return parsed ? (
+    <ReviewStep
+      parsed={parsed}
+      defaultFormat={defaultFormat}
+      onBack={() => {
+        setParsed(null);
+        onReviewChange?.(false);
+      }}
+      onCreated={(deckId) => {
+        onCreated?.();
+        router.push(`/decks/${deckId}`);
+      }}
+    />
+  ) : (
+    <PasteStep
+      initialInput={lastInput ?? initialInput}
+      autoStart={autoStart && lastInput === null}
+      onParsed={handleParsed}
+      onCancel={onCancel}
+    />
   );
 }

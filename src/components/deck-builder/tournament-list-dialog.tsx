@@ -590,36 +590,32 @@ function ListPreview({
   );
 }
 
-export function TournamentListDialog({
-  open,
-  onOpenChange,
+export const TOURNAMENT_LIST_DESCRIPTION =
+  "Lists from official events: Regionals, Internationals, Special Events and Worlds.";
+
+/** Archetype/event browser plus list preview, without the dialog chrome. */
+export function TournamentListPanel({
   defaultFormat = "standard",
+  onCreated,
+  className,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   defaultFormat?: DeckFormat;
+  /** Called after the deck is created, before navigating to it. */
+  onCreated?: () => void;
+  className?: string;
 }) {
   const router = useRouter();
   const [format, setFormat] = useState<DeckFormat>(defaultFormat);
   const [tab, setTab] = useState<Tab>("pokemon");
   const [selected, setSelected] = useState<SelectedList | null>(null);
 
-  function handleOpenChange(next: boolean) {
-    if (!next) setSelected(null);
-    onOpenChange(next);
-  }
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex h-[88vh] flex-col gap-3 overflow-hidden sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>Start from a tournament list</DialogTitle>
-          <DialogDescription>
-            Lists from official events: Regionals, Internationals, Special Events and Worlds.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div
+          className={cn(
+            "grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]",
+            className,
+          )}
+        >
           <section className={cn("flex min-h-0 flex-col", selected && "hidden md:flex")}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg bg-muted p-0.5">
@@ -714,7 +710,7 @@ export function TournamentListDialog({
                 format={format}
                 onBack={() => setSelected(null)}
                 onCreated={(deckId) => {
-                  handleOpenChange(false);
+                  onCreated?.();
                   router.push(`/decks/${deckId}`);
                 }}
               />
@@ -726,6 +722,26 @@ export function TournamentListDialog({
             )}
           </section>
         </div>
+  );
+}
+
+export function TournamentListDialog({
+  open,
+  onOpenChange,
+  defaultFormat = "standard",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  defaultFormat?: DeckFormat;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex h-[88vh] flex-col gap-3 overflow-hidden sm:max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>Start from a tournament list</DialogTitle>
+          <DialogDescription>{TOURNAMENT_LIST_DESCRIPTION}</DialogDescription>
+        </DialogHeader>
+        <TournamentListPanel defaultFormat={defaultFormat} onCreated={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

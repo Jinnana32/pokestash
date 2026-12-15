@@ -1,18 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Copy, Link2, Loader2, Plus, Trash2, Trophy } from "lucide-react";
+import {
+  Copy,
+  LayoutGrid,
+  Layers,
+  List,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 
+import {
+  CreateDeckDialog,
+  type CreateDeckView,
+} from "@/components/deck-builder/create-deck-dialog";
+import { DeckCover } from "@/components/deck-builder/deck-cover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -22,206 +46,423 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  useCreateDeck,
   useDecks,
   useDeleteDeck,
   useDuplicateDeck,
+  type DeckSummary,
 } from "@/hooks/use-decks";
-import { DeckCover } from "@/components/deck-builder/deck-cover";
-import { ImportDeckDialog } from "@/components/deck-builder/import-deck-dialog";
-import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
-import { usePasteImport, usePasteShortcutLabel } from "@/hooks/use-paste-import";
+import {
+  usePasteImport,
+  usePasteShortcutLabel,
+} from "@/hooks/use-paste-import";
 import type { DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
+const DECK_SIZE = 60;
+
+type FormatFilter = DeckFormat | "all";
+
+const FORMAT_FILTER_LABELS: Record<FormatFilter, string> = {
+  all: "All formats",
+  standard: "Standard",
+  expanded: "Expanded",
+};
+
+type CreateRequest = {
+  open: boolean;
+  view: CreateDeckView;
+  importInput: string;
+  autoStart: boolean;
+  nonce: number;
+};
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function isDraft(deck: DeckSummary) {
+  return deck.card_count < DECK_SIZE;
+}
+
 export function DecksList() {
-  const router = useRouter();
-  const { data: decks, isLoading } = useDecks();
-  const createDeck = useCreateDeck();
+  const { data: decks, isLoading, error } = useDecks();
   const removeDeck = useDeleteDeck();
   const duplicate = useDuplicateDeck();
-  const [name, setName] = useState("");
-  const [format, setFormat] = useState<DeckFormat>("standard");
-  const [tournamentOpen, setTournamentOpen] = useState(false);
-  const [importRequest, setImportRequest] = useState({
+  const [q, setQ] = useState("");
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [pendingDelete, setPendingDelete] = useState<DeckSummary | null>(null);
+  const [create, setCreate] = useState<CreateRequest>({
     open: false,
-    input: "",
+    view: "choose",
+    importInput: "",
     autoStart: false,
     nonce: 0,
   });
   const pasteShortcut = usePasteShortcutLabel();
 
-  function openImport(input: string, autoStart: boolean) {
-    setImportRequest((r) => ({ open: true, input, autoStart, nonce: r.nonce + 1 }));
+  function openCreate(view: CreateDeckView = "choose", importInput = "") {
+    setCreate((r) => ({
+      open: true,
+      view,
+      importInput,
+      autoStart: Boolean(importInput),
+      nonce: r.nonce + 1,
+    }));
   }
 
-  usePasteImport((text) => openImport(text, true), !importRequest.open && !tournamentOpen);
+  usePasteImport(
+    (text) => openCreate("import", text),
+    !create.open && !pendingDelete,
+  );
 
-  async function handleCreate() {
-    const trimmed = name.trim() || "Untitled deck";
-    const deck = await createDeck.mutateAsync({ name: trimmed, format });
-    setName("");
-    router.push(`/decks/${deck.id}`);
-  }
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (decks ?? []).filter(
+      (d) =>
+        (formatFilter === "all" || d.format === formatFilter) &&
+        (!needle || d.name.toLowerCase().includes(needle)),
+    );
+  }, [decks, q, formatFilter]);
+
+  const hasDecks = (decks?.length ?? 0) > 0;
+  const actions = (deck: DeckSummary) => ({
+    onDuplicate: () => duplicate.mutate(deck.id),
+    onDelete: () => setPendingDelete(deck),
+  });
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Decks</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Build from your collection. Missing cards stay visible but greyed out
-          in draft mode.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Decks</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Build and manage your decks.
+          </p>
+        </div>
+        <Button onClick={() => openCreate()}>
+          <Plus className="size-4" />
+          Create Deck
+        </Button>
       </div>
 
-      <Card>
-        <CardHeader className="gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <CardTitle className="text-base">New deck</CardTitle>
-            <CardDescription>
-              Start a Standard or Expanded list, then draft against your pool.
-            </CardDescription>
+      {hasDecks ? (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1 sm:max-w-sm">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+              <Input
+                className="pl-8"
+                placeholder="Search decks…"
+                value={q}
+                onValueChange={setQ}
+                aria-label="Search decks"
+              />
+            </div>
+            <div className="flex items-center gap-2 sm:ml-auto">
+              <Select
+                value={formatFilter}
+                onValueChange={(v) =>
+                  setFormatFilter((v ?? "all") as FormatFilter)
+                }
+              >
+                <SelectTrigger
+                  className="w-[150px]"
+                  aria-label="Filter by format"
+                >
+                  <SelectValue>
+                    {(v: FormatFilter) => FORMAT_FILTER_LABELS[v]}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(FORMAT_FILTER_LABELS).map(([id, label]) => (
+                    <SelectItem key={id} value={id}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="ml-auto flex rounded-md border p-0.5 sm:ml-0">
+                {(
+                  [
+                    ["grid", "Grid view", LayoutGrid],
+                    ["list", "List view", List],
+                  ] as const
+                ).map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={cn(
+                      "rounded p-1.5 transition",
+                      view === value
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setView(value)}
+                    aria-label={label}
+                    aria-pressed={view === value}
+                  >
+                    <Icon className="size-3.5" />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <Input
-              placeholder="Deck name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="sm:w-56"
-            />
-            <Select
-              value={format}
-              onValueChange={(v) =>
-                setFormat((v ?? "standard") as DeckFormat)
-              }
-            >
-              <SelectTrigger className="sm:w-36">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="standard">Standard</SelectItem>
-                <SelectItem value="expanded">Expanded</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button onClick={handleCreate} disabled={createDeck.isPending}>
-              {createDeck.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Plus className="size-4" />
-              )}
-              Create
-            </Button>
-          </div>
-        </CardHeader>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-(--card-spacing) pt-4 text-sm text-muted-foreground">
-          <Trophy className="size-4 text-amber-600" />
-          <span>Want a proven list instead?</span>
-          <Button size="sm" variant="outline" onClick={() => setTournamentOpen(true)}>
-            Start from a tournament list
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => openImport("", false)}>
-            <Link2 className="size-3.5" />
-            Import deck
-          </Button>
-          <span className="text-xs">
-            or press{" "}
-            <kbd className="rounded border bg-muted px-1 py-px font-sans text-[11px] text-foreground">
-              {pasteShortcut ?? "⌘V / Ctrl+V"}
-            </kbd>{" "}
-            to paste a link
-          </span>
+          <h2 className="flex items-baseline gap-2 text-base font-semibold">
+            Your Decks
+            <span className="text-sm font-normal text-muted-foreground">
+              {decks!.length} {decks!.length === 1 ? "deck" : "decks"}
+            </span>
+          </h2>
         </div>
-      </Card>
-
-      <TournamentListDialog
-        open={tournamentOpen}
-        onOpenChange={setTournamentOpen}
-        defaultFormat={format}
-      />
-      <ImportDeckDialog
-        key={importRequest.nonce}
-        open={importRequest.open}
-        onOpenChange={(open) => setImportRequest((r) => ({ ...r, open }))}
-        initialInput={importRequest.input}
-        autoStart={importRequest.autoStart}
-        defaultFormat={format}
-      />
+      ) : null}
 
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-20 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           Loading decks…
         </div>
-      ) : decks && decks.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {decks.map((deck) => (
-            <div
-              key={deck.id}
-              className="group overflow-hidden rounded-xl border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
-            >
-              <Link
-                href={`/decks/${deck.id}`}
-                className="relative block aspect-[4/3] overflow-hidden bg-muted"
-              >
-                <DeckCover
-                  src={deck.cover_image_url ?? deck.fallback_cover}
-                  name={deck.name}
-                  className="absolute inset-0 rounded-none shadow-none ring-0 transition duration-300 group-hover:scale-[1.02]"
-                />
-                <span
-                  className={cn(
-                    "absolute right-2 bottom-2 rounded-md bg-background/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums shadow-sm",
-                    deck.card_count === 60 ? "text-foreground" : "text-amber-700",
-                  )}
-                >
-                  {deck.card_count}/60
-                </span>
-              </Link>
-              <div className="flex items-start justify-between gap-3 p-3">
-                <Link href={`/decks/${deck.id}`} className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{deck.name}</div>
-                  <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="secondary" className="capitalize">
-                      {deck.format}
-                    </Badge>
-                    <span>
-                      Updated {new Date(deck.updated_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                </Link>
-                <div className="flex gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    aria-label="Duplicate deck"
-                    onClick={() => duplicate.mutate(deck.id)}
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8"
-                    aria-label="Delete deck"
-                    onClick={() => removeDeck.mutate(deck.id)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            </div>
+      ) : error ? (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-10 text-center text-sm">
+          <p className="font-medium text-destructive">
+            Couldn&apos;t load decks
+          </p>
+          <p className="mt-1 text-muted-foreground">{error.message}</p>
+        </div>
+      ) : !hasDecks ? (
+        <EmptyState onCreate={() => openCreate()} />
+      ) : filtered.length === 0 ? (
+        <div className="rounded-xl border border-dashed bg-muted/20 px-6 py-14 text-center">
+          <p className="font-medium">No decks match</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Try a different search or format filter.
+          </p>
+        </div>
+      ) : view === "grid" ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((deck) => (
+            <DeckGridCard key={deck.id} deck={deck} {...actions(deck)} />
           ))}
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed bg-muted/20 px-6 py-16 text-center">
-          <h2 className="text-lg font-medium">No decks yet</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Create a deck to open the builder. Cards you do not own will appear
-            greyed so you can see the shopping list.
-          </p>
+        <div className="divide-y rounded-xl border bg-card">
+          {filtered.map((deck) => (
+            <DeckListRow key={deck.id} deck={deck} {...actions(deck)} />
+          ))}
         </div>
       )}
+
+      <CreateDeckDialog
+        key={create.nonce}
+        open={create.open}
+        onOpenChange={(open) => setCreate((r) => ({ ...r, open }))}
+        initialView={create.view}
+        importInput={create.importInput}
+        autoStartImport={create.autoStart}
+        defaultFormat={formatFilter === "all" ? "standard" : formatFilter}
+        pasteShortcut={pasteShortcut}
+      />
+
+      <Dialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete “{pendingDelete?.name}”?</DialogTitle>
+            <DialogDescription>
+              The deck list is removed. Cards stay in your collection.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pendingDelete) removeDeck.mutate(pendingDelete.id);
+                setPendingDelete(null);
+              }}
+            >
+              <Trash2 className="size-4" />
+              Delete deck
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+type DeckActionsProps = {
+  deck: DeckSummary;
+  onDuplicate: () => void;
+  onDelete: () => void;
+};
+
+function DeckActions({ deck, onDuplicate, onDelete }: DeckActionsProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Actions for ${deck.name}`}
+          >
+            <MoreHorizontal className="size-4" />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuItem render={<Link href={`/decks/${deck.id}`} />}>
+          <Pencil />
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onDuplicate}>
+          <Copy />
+          Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function DeckBadges({
+  deck,
+  className,
+}: {
+  deck: DeckSummary;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center gap-1.5", className)}>
+      <Badge className="bg-background/95 text-foreground capitalize shadow-sm ring-1 ring-foreground/10">
+        {deck.format}
+      </Badge>
+      {isDraft(deck) ? (
+        <Badge className="bg-amber-100 text-amber-800 shadow-sm ring-1 ring-amber-200">
+          Draft
+        </Badge>
+      ) : null}
+    </div>
+  );
+}
+
+function DeckMeta({ deck }: { deck: DeckSummary }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Layers className="size-3.5" />
+      <span className={cn("tabular-nums", isDraft(deck) && "text-amber-700")}>
+        {deck.card_count}/{DECK_SIZE} cards
+      </span>
+      <span aria-hidden>·</span>
+      <span className="capitalize">{deck.format}</span>
+    </span>
+  );
+}
+
+function DeckGridCard({ deck, ...actions }: DeckActionsProps) {
+  return (
+    <div className="group flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md">
+      <Link
+        href={`/decks/${deck.id}`}
+        className="relative block aspect-[4/3] overflow-hidden bg-muted"
+      >
+        <DeckCover
+          src={deck.cover_image_url ?? deck.fallback_cover}
+          name={deck.name}
+          className="absolute inset-0 rounded-none shadow-none ring-0 transition duration-300 group-hover:scale-[1.02]"
+        />
+        <DeckBadges deck={deck} className="absolute top-2 left-2" />
+      </Link>
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <div className="flex items-start justify-between gap-2">
+          <Link href={`/decks/${deck.id}`} className="min-w-0 flex-1">
+            <h3 className="truncate font-semibold">{deck.name}</h3>
+          </Link>
+          <div className="-mt-1 -mr-1">
+            <DeckActions deck={deck} {...actions} />
+          </div>
+        </div>
+        <DeckMeta deck={deck} />
+        <span className="text-[11px] text-muted-foreground">
+          Updated {formatDate(deck.updated_at)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DeckListRow({ deck, ...actions }: DeckActionsProps) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-2.5">
+      <Link
+        href={`/decks/${deck.id}`}
+        className="relative block aspect-[4/3] w-16 shrink-0 overflow-hidden rounded-md bg-muted"
+      >
+        <DeckCover
+          src={deck.cover_image_url ?? deck.fallback_cover}
+          name={deck.name}
+          className="absolute inset-0 rounded-none shadow-none ring-0"
+        />
+      </Link>
+      <Link href={`/decks/${deck.id}`} className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate font-medium">{deck.name}</span>
+          {isDraft(deck) ? (
+            <Badge className="bg-amber-100 text-amber-800 ring-1 ring-amber-200">
+              Draft
+            </Badge>
+          ) : null}
+        </div>
+        <DeckMeta deck={deck} />
+      </Link>
+      <span className="hidden w-28 text-right text-xs text-muted-foreground md:block">
+        {formatDate(deck.updated_at)}
+      </span>
+      <DeckActions deck={deck} {...actions} />
+    </div>
+  );
+}
+
+function EmptyState({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="rounded-2xl border bg-card px-6 py-16 text-center">
+      <div className="mx-auto mb-6 flex h-24 w-40 items-end justify-center">
+        {[-12, 0, 12].map((rotate, i) => (
+          <div
+            key={rotate}
+            style={{ transform: `rotate(${rotate}deg)` }}
+            className={cn(
+              "-mx-3 aspect-[245/342] w-14 rounded-md border bg-background shadow-sm",
+              i === 1 && "z-10 -translate-y-2 border-primary/50 bg-primary/10",
+            )}
+          />
+        ))}
+      </div>
+      <h2 className="text-lg font-semibold">Build your first deck</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+        Start from a tournament list, import one from Limitless or TCG Live, or
+        build from scratch. Cards you don&apos;t own stay greyed out so you know
+        what to pick up.
+      </p>
+      <Button className="mt-6" onClick={onCreate}>
+        <Plus className="size-4" />
+        Create Deck
+      </Button>
     </div>
   );
 }
