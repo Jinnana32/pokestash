@@ -6,6 +6,22 @@ function sectionLabel(supertype: string) {
   return "Energy";
 }
 
+const SECTION_ORDER: Record<string, number> = {
+  Pokémon: 0,
+  Trainer: 1,
+  Energy: 2,
+};
+
+/** Pokémon → Trainer → Energy, then by name. Used by the View Deck grid. */
+export function sortDeckCardsForView(cards: DeckCardWithCard[]) {
+  return [...cards].sort((a, b) => {
+    const sa = SECTION_ORDER[sectionLabel(a.cards.supertype)] ?? 3;
+    const sb = SECTION_ORDER[sectionLabel(b.cards.supertype)] ?? 3;
+    if (sa !== sb) return sa - sb;
+    return a.cards.name.localeCompare(b.cards.name);
+  });
+}
+
 export function exportDecklistText(cards: DeckCardWithCard[]) {
   const groups: Record<string, DeckCardWithCard[]> = {
     Pokémon: [],

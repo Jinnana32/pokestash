@@ -7,6 +7,7 @@ import {
   Calendar,
   CheckCircle2,
   Copy,
+  Eye,
   LayoutGrid,
   Layers,
   List,
@@ -23,6 +24,7 @@ import {
   type CreateDeckView,
 } from "@/components/deck-builder/create-deck-dialog";
 import { DeckCover } from "@/components/deck-builder/deck-cover";
+import { ViewDeckDialog } from "@/components/deck-builder/view-deck-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -138,6 +140,7 @@ export function DecksList() {
   const [sort, setSort] = useState<DeckSort>("updated");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [pendingDelete, setPendingDelete] = useState<DeckSummary | null>(null);
+  const [viewing, setViewing] = useState<DeckSummary | null>(null);
   const [create, setCreate] = useState<CreateRequest>({
     open: false,
     view: "choose",
@@ -159,7 +162,7 @@ export function DecksList() {
 
   usePasteImport(
     (text) => openCreate("import", text),
-    !create.open && !pendingDelete,
+    !create.open && !pendingDelete && !viewing,
   );
 
   const withStats = useMemo(
@@ -191,6 +194,7 @@ export function DecksList() {
 
   const hasDecks = (decks?.length ?? 0) > 0;
   const actions = (deck: DeckSummary) => ({
+    onView: () => setViewing(deck),
     onDuplicate: () => duplicate.mutate(deck.id),
     onDelete: () => setPendingDelete(deck),
   });
@@ -362,6 +366,16 @@ export function DecksList() {
         pasteShortcut={pasteShortcut}
       />
 
+      <ViewDeckDialog
+        deckId={viewing?.id ?? null}
+        deckName={viewing?.name ?? ""}
+        coverUrl={viewing?.cover_image_url ?? viewing?.fallback_cover}
+        open={Boolean(viewing)}
+        onOpenChange={(open) => {
+          if (!open) setViewing(null);
+        }}
+      />
+
       <Dialog
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => {
@@ -506,11 +520,12 @@ function OwnershipBlock({ stats }: { stats: DeckStats }) {
 
 type DeckCardProps = {
   deck: DeckRow;
+  onView: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
 };
 
-function DeckActions({ deck, onDuplicate, onDelete }: DeckCardProps) {
+function DeckActions({ deck, onView, onDuplicate, onDelete }: DeckCardProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -525,7 +540,16 @@ function DeckActions({ deck, onDuplicate, onDelete }: DeckCardProps) {
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem
+          onClick={(e) => {
+            e.preventDefault();
+            onView();
+          }}
+        >
+          <Eye />
+          View deck
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link href={`/decks/${deck.id}`} />}>
           <Pencil />
           Edit

@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ClipboardCopy,
+  Eye,
   ImageIcon,
   LayoutGrid,
   List,
@@ -25,6 +26,7 @@ import {
 } from "@/components/deck-builder/add-to-collection-popover";
 import { DeckCover } from "@/components/deck-builder/deck-cover";
 import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
+import { ViewDeckDialog } from "@/components/deck-builder/view-deck-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -126,6 +128,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [deckName, setDeckName] = useState("");
   const [coverOpen, setCoverOpen] = useState(false);
   const [tournamentOpen, setTournamentOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
 
   useEffect(() => {
     if (deck?.name) setDeckName(deck.name);
@@ -351,6 +354,10 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
               <List className="size-3.5" />
             </button>
           </div>
+          <Button variant="outline" size="sm" onClick={() => setViewOpen(true)}>
+            <Eye className="size-3.5" />
+            View
+          </Button>
           <Button variant="outline" size="sm" onClick={copyList}>
             <ClipboardCopy className="size-3.5" />
             Export
@@ -585,6 +592,13 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         open={tournamentOpen}
         onOpenChange={setTournamentOpen}
         defaultFormat={deck.format}
+      />
+      <ViewDeckDialog
+        deckId={deck.id}
+        deckName={deck.name}
+        coverUrl={deck.cover_image_url ?? fallbackCover}
+        open={viewOpen}
+        onOpenChange={setViewOpen}
       />
     </div>
   );
