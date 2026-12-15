@@ -108,6 +108,18 @@ type BinderSlotRow = {
   updated_at: string;
 };
 
+export type CardHashRow = {
+  card_id: string;
+  image_url: string;
+  card_dhash: string;
+  art_phash: string;
+  art_dhash: string;
+  art_color: number[];
+  art_layout: string;
+  hash_version: number;
+  computed_at: string;
+};
+
 /**
  * Loose Database typing: table keys match runtime prefixed names.
  * Prefer `tables.*` helpers when querying.
@@ -166,6 +178,13 @@ export type Database = {
         Insert: Partial<BinderSlotRow> &
           Pick<BinderSlotRow, "page_id" | "card_id" | "slot_index">;
         Update: Partial<BinderSlotRow>;
+        Relationships: [];
+      };
+      pokestash_card_hashes: {
+        Row: CardHashRow;
+        Insert: Partial<CardHashRow> &
+          Omit<CardHashRow, "computed_at">;
+        Update: Partial<CardHashRow>;
         Relationships: [];
       };
     };

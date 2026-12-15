@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# OpenCV.js copied by postinstall (scripts/copy-opencv.mjs)
+/public/vendor/opencv/

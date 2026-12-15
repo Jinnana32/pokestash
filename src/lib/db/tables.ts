@@ -11,4 +11,5 @@ export const tables = {
   binders: "pokestash_binders",
   binderPages: "pokestash_binder_pages",
   binderSlots: "pokestash_binder_slots",
+  cardHashes: "pokestash_card_hashes",
 } as const;

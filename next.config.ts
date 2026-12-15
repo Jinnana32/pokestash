@@ -5,6 +5,10 @@ import { fileURLToPath } from "url";
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  // Read at runtime as the fallback when the hash table hasn't been migrated.
+  outputFileTracingIncludes: {
+    "/api/cards/recognition-index": ["./data/card-hash-index.json"],
+  },
   turbopack: {
     rules: {
       "*.css": {

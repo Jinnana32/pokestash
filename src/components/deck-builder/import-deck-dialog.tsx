@@ -77,11 +77,11 @@ export function importInputError(input: string): string | null {
   return null;
 }
 
-function PrintingPicker({
+export function PrintingPicker({
   entry,
   onChoose,
 }: {
-  entry: ImportEntry;
+  entry: Pick<ImportEntry, "card" | "name">;
   onChoose: (card: ImportCardPreview) => void;
 }) {
   const [open, setOpen] = useState(false);

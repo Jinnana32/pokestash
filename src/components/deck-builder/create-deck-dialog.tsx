@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ChevronRight,
+  ImageUp,
   Link2,
   Loader2,
   Pencil,
@@ -19,6 +20,10 @@ import {
   TOURNAMENT_LIST_DESCRIPTION,
   TournamentListPanel,
 } from "@/components/deck-builder/tournament-list-dialog";
+import {
+  IMAGE_IMPORT_COPY,
+  ImageImportPanel,
+} from "@/features/deck-image-import/components/ImageImportPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,7 +46,7 @@ import { useCreateDeck } from "@/hooks/use-decks";
 import type { DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
-export type CreateDeckView = "choose" | "tournament" | "import" | "scratch";
+export type CreateDeckView = "choose" | "tournament" | "import" | "image" | "scratch";
 type Flow = Exclude<CreateDeckView, "choose">;
 
 const FORMAT_LABELS: Record<DeckFormat, string> = {
@@ -73,6 +78,13 @@ const OPTIONS: {
       "Paste a Limitless link or a TCG Live deck export to import a list.",
     icon: Link2,
     tone: "bg-primary/10 text-primary ring-primary/15",
+  },
+  {
+    view: "image",
+    title: IMAGE_IMPORT_COPY.upload.title,
+    description: IMAGE_IMPORT_COPY.upload.description,
+    icon: ImageUp,
+    tone: "bg-violet-50 text-violet-600 ring-violet-100",
   },
   {
     view: "scratch",
@@ -225,6 +237,7 @@ export function CreateDeckDialog({
     () => new Set(initialView === "choose" ? [] : [initialView]),
   );
   const [reviewing, setReviewing] = useState(false);
+  const [imageReviewing, setImageReviewing] = useState(false);
   const [scratchName, setScratchName] = useState("");
   const [scratchFormat, setScratchFormat] = useState<DeckFormat>(defaultFormat);
 
@@ -247,6 +260,10 @@ export function CreateDeckDialog({
         ? reviewing
           ? IMPORT_COPY.review
           : IMPORT_COPY.paste
+        : view === "image"
+          ? imageReviewing
+            ? IMAGE_IMPORT_COPY.review
+            : IMAGE_IMPORT_COPY.upload
         : view === "scratch"
           ? {
               title: "Build from Scratch",
@@ -266,6 +283,8 @@ export function CreateDeckDialog({
           view === "scratch" && "sm:max-w-md",
           view === "import" &&
             (reviewing ? "h-[90dvh] sm:max-w-3xl" : "sm:max-w-xl"),
+          view === "image" &&
+            (imageReviewing ? "h-[90dvh] sm:max-w-6xl" : "sm:max-w-2xl"),
           view === "tournament" && "h-[90dvh] sm:max-w-5xl",
         )}
       >
@@ -334,6 +353,23 @@ export function CreateDeckDialog({
               autoStart={autoStartImport}
               defaultFormat={defaultFormat}
               onReviewChange={setReviewing}
+              onCreated={close}
+              onCancel={back}
+            />
+          </div>
+        ) : null}
+
+        {visited.has("image") ? (
+          <div
+            className={cn(
+              "min-h-0 flex-1 flex-col overflow-y-auto",
+              view === "image" ? "flex" : "hidden",
+            )}
+          >
+            <ImageImportPanel
+              active={view === "image"}
+              defaultFormat={defaultFormat}
+              onReviewChange={setImageReviewing}
               onCreated={close}
               onCancel={back}
             />
