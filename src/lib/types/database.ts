@@ -69,6 +69,44 @@ type DeckCardRow = {
   quantity: number;
 };
 
+export type BinderVisibility = "private" | "unlisted" | "public";
+export type BinderStatus = "draft" | "published";
+export type SlotAvailability = "showcase" | "trade" | "sale";
+export type BinderLayout = "3x3";
+
+type BinderRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  cover_image_url: string | null;
+  owner_display_name: string | null;
+  visibility: BinderVisibility;
+  status: BinderStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+type BinderPageRow = {
+  id: string;
+  binder_id: string;
+  name: string | null;
+  page_order: number;
+  layout: BinderLayout;
+  created_at: string;
+  updated_at: string;
+};
+
+type BinderSlotRow = {
+  id: string;
+  page_id: string;
+  card_id: string;
+  slot_index: number;
+  availability: SlotAvailability;
+  created_at: string;
+  updated_at: string;
+};
+
 /**
  * Loose Database typing: table keys match runtime prefixed names.
  * Prefer `tables.*` helpers when querying.
@@ -109,18 +147,55 @@ export type Database = {
         Update: Partial<DeckCardRow>;
         Relationships: [];
       };
+      pokestash_binders: {
+        Row: BinderRow;
+        Insert: Partial<BinderRow> & Pick<BinderRow, "user_id" | "name">;
+        Update: Partial<BinderRow>;
+        Relationships: [];
+      };
+      pokestash_binder_pages: {
+        Row: BinderPageRow;
+        Insert: Partial<BinderPageRow> &
+          Pick<BinderPageRow, "binder_id" | "page_order">;
+        Update: Partial<BinderPageRow>;
+        Relationships: [];
+      };
+      pokestash_binder_slots: {
+        Row: BinderSlotRow;
+        Insert: Partial<BinderSlotRow> &
+          Pick<BinderSlotRow, "page_id" | "card_id" | "slot_index">;
+        Update: Partial<BinderSlotRow>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      pokestash_save_binder: {
+        Args: { p_binder_id: string; p_binder: Json; p_pages: Json };
+        Returns: string;
+      };
+    };
     Enums: {
       pokestash_collection_location: CollectionLocation;
       pokestash_deck_format: DeckFormat;
+      pokestash_binder_visibility: BinderVisibility;
+      pokestash_binder_status: BinderStatus;
+      pokestash_slot_availability: SlotAvailability;
     };
     CompositeTypes: Record<string, never>;
   };
 };
 
-export type { SetRow, CardRow, CollectionItemRow, DeckRow, DeckCardRow };
+export type {
+  SetRow,
+  CardRow,
+  CollectionItemRow,
+  DeckRow,
+  DeckCardRow,
+  BinderRow,
+  BinderPageRow,
+  BinderSlotRow,
+};
 
 export type CardWithSet = CardRow & {
   sets: Pick<
@@ -135,4 +210,21 @@ export type CollectionItemWithCard = CollectionItemRow & {
 
 export type DeckCardWithCard = DeckCardRow & {
   cards: CardWithSet;
+};
+
+export type BinderSlotWithCard = BinderSlotRow & {
+  cards: CardWithSet | null;
+};
+
+export type BinderPageWithSlots = BinderPageRow & {
+  slots: BinderSlotWithCard[];
+};
+
+export type BinderWithPages = BinderRow & {
+  pages: BinderPageWithSlots[];
+};
+
+export type BinderSummary = BinderRow & {
+  page_count: number;
+  card_count: number;
 };

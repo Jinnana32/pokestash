@@ -1,5 +1,13 @@
 import TCGdex, { Query } from "@tcgdex/sdk";
 
+import type {
+  CardLabel,
+  CardMechanic,
+  CardTypeChip,
+  CompareOp,
+  SearchFilterPayload,
+} from "@/lib/cards/filters";
+import { RARITY_OPTIONS, SERIES_OPTIONS } from "@/lib/cards/filters";
 import type { CardWithSet, Json } from "@/lib/types/database";
 
 const tcgdex = new TCGdex("en");
@@ -208,16 +216,161 @@ function mapFullCard(card: FullCard, setDetails: FullSet | null): CatalogCard {
   };
 }
 
+type QueryBranch = (q: ReturnType<typeof Query.create>) => ReturnType<
+  typeof Query.create
+>;
+
+function applyCompare(
+  query: ReturnType<typeof Query.create>,
+  field: string,
+  op: CompareOp,
+  value: number,
+) {
+  if (op === "gte") return query.greaterOrEqualThan(field, value);
+  if (op === "lte") return query.lesserOrEqualThan(field, value);
+  return query.equal(field, String(value));
+}
+
+function cardTypeBranches(chips: CardTypeChip[]): QueryBranch[] {
+  if (!chips.length) return [(q) => q];
+  return chips.map((chip) => {
+    switch (chip) {
+      case "Pokémon":
+        return (q) => q.equal("category", "Pokemon");
+      case "Trainer":
+        return (q) => q.equal("category", "Trainer");
+      case "Energy":
+        return (q) => q.equal("category", "Energy");
+      case "Item":
+      case "Supporter":
+      case "Stadium":
+      case "Tool":
+        return (q) => q.equal("trainerType", chip);
+      case "Basic Energy":
+        return (q) => q.equal("energyType", "Normal");
+      case "Special Energy":
+        return (q) => q.equal("energyType", "Special");
+      default:
+        return (q) => q;
+    }
+  });
+}
+
+function mechanicBranches(mechanics: CardMechanic[]): QueryBranch[] {
+  if (!mechanics.length) return [(q) => q];
+  const branches: QueryBranch[] = [];
+  for (const m of mechanics) {
+    if (m === "ex") {
+      branches.push((q) => q.equal("suffix", "ex"));
+      branches.push((q) => q.equal("suffix", "EX"));
+    } else if (m === "V") {
+      branches.push((q) => q.equal("suffix", "V"));
+    } else if (m === "Radiant") {
+      branches.push((q) => q.equal("rarity", "Radiant Rare"));
+    } else if (m === "ACE SPEC") {
+      branches.push((q) => q.equal("rarity", "ACE SPEC Rare"));
+    }
+  }
+  return branches.length ? branches : [(q) => q];
+}
+
+function labelBranches(labels: CardLabel[]): QueryBranch[] {
+  if (!labels.length) return [(q) => q];
+  return labels.map((label) => (q) => q.contains("name", label));
+}
+
+function rarityBranches(rarityIds: string[]): QueryBranch[] {
+  if (!rarityIds.length) return [(q) => q];
+  const values = rarityIds.flatMap(
+    (id) => RARITY_OPTIONS.find((r) => r.id === id)?.values ?? [id],
+  );
+  return values.map((v) => (q) => q.equal("rarity", v));
+}
+
+function orFieldBranches(field: string, values: string[]): QueryBranch[] {
+  if (!values.length) return [(q) => q];
+  return values.map((v) => (q) => q.equal(field, v));
+}
+
+function combineBranches(groups: QueryBranch[][]): QueryBranch[] {
+  let acc: QueryBranch[] = [(q) => q];
+  for (const group of groups) {
+    if (group.length <= 1) {
+      const only = group[0] ?? ((q) => q);
+      acc = acc.map((prev) => (q) => only(prev(q)));
+      continue;
+    }
+    const next: QueryBranch[] = [];
+    for (const prev of acc) {
+      for (const branch of group) {
+        next.push((q) => branch(prev(q)));
+        if (next.length >= 12) break;
+      }
+      if (next.length >= 12) break;
+    }
+    acc = next;
+  }
+  return acc;
+}
+
+const seriesSetCache = new Map<string, string[]>();
+
+async function setIdsForSeries(serieIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const serieId of serieIds) {
+    let sets = seriesSetCache.get(serieId);
+    if (!sets) {
+      try {
+        const serie = (await tcgdex.serie.get(serieId)) as {
+          sets?: Array<{ id: string }>;
+        } | null;
+        sets = (serie?.sets ?? []).map((s) => s.id);
+        seriesSetCache.set(serieId, sets);
+      } catch {
+        sets = [];
+        seriesSetCache.set(serieId, sets);
+      }
+    }
+    for (const id of sets) out.add(id);
+  }
+  return out;
+}
+
+function resolveSerieIds(seriesChipIds: string[]): string[] {
+  return seriesChipIds.flatMap(
+    (id) => SERIES_OPTIONS.find((s) => s.id === id)?.serieIds ?? [id],
+  );
+}
+
+function uniqueBriefs(briefs: CardBrief[]): CardBrief[] {
+  const seen = new Set<string>();
+  const out: CardBrief[] = [];
+  for (const b of briefs) {
+    if (seen.has(b.id)) continue;
+    seen.add(b.id);
+    out.push(b);
+  }
+  return out;
+}
+
 export async function searchCards(
   q: string,
   options: {
     limit?: number;
     setId?: string;
+    filters?: SearchFilterPayload;
   } = {},
 ): Promise<CardWithSet[]> {
   const trimmed = q.trim();
   const limit = Math.min(options.limit ?? 48, 100);
-  if (!trimmed && !options.setId) return [];
+  const filters = options.filters ?? {};
+  const setId =
+    options.setId ||
+    (typeof filters.setId === "string" ? filters.setId : undefined) ||
+    undefined;
+
+  const hasFilters = Object.keys(filters).length > 0 || Boolean(setId);
+  if (!trimmed && !hasFilters) return [];
 
   if (trimmed && /^[a-z0-9.]+-\S+$/i.test(trimmed)) {
     try {
@@ -228,27 +381,128 @@ export async function searchCards(
     }
   }
 
-  let query = Query.create().paginate(1, limit);
-  if (trimmed) query = query.contains("name", trimmed);
-  if (options.setId) query = query.equal("set.id", options.setId);
+  const cardTypes = (filters.cardTypes as CardTypeChip[] | undefined) ?? [];
+  const mechanics = (filters.mechanics as CardMechanic[] | undefined) ?? [];
+  const labels = (filters.labels as CardLabel[] | undefined) ?? [];
+  const types = (filters.types as string[] | undefined) ?? [];
+  const stages = (filters.stages as string[] | undefined) ?? [];
+  const rarities = (filters.rarities as string[] | undefined) ?? [];
+  const seriesIds = (filters.seriesIds as string[] | undefined) ?? [];
+  const artist =
+    typeof filters.artist === "string" ? filters.artist.trim() : "";
+  const regulationMark =
+    typeof filters.regulationMark === "string"
+      ? filters.regulationMark.trim()
+      : "";
+  const hp =
+    typeof filters.hp === "number" && Number.isFinite(filters.hp)
+      ? filters.hp
+      : undefined;
+  const hpOp = (filters.hpOp as CompareOp | undefined) ?? "eq";
+  const retreat =
+    typeof filters.retreat === "number" && Number.isFinite(filters.retreat)
+      ? filters.retreat
+      : undefined;
+  const retreatOp = (filters.retreatOp as CompareOp | undefined) ?? "eq";
+
+  const serieIds = resolveSerieIds(seriesIds);
+  const seriesSetIds =
+    serieIds.length > 0 ? await setIdsForSeries(serieIds) : null;
+
+  const baseApply: QueryBranch = (query) => {
+    let qy = query;
+    if (trimmed) qy = qy.contains("name", trimmed);
+    if (setId) qy = qy.equal("set.id", setId);
+    if (artist) qy = qy.contains("illustrator", artist);
+    if (regulationMark) qy = qy.equal("regulationMark", regulationMark);
+    if (hp != null) qy = applyCompare(qy, "hp", hpOp, hp);
+    if (retreat != null) qy = applyCompare(qy, "retreat", retreatOp, retreat);
+    return qy;
+  };
+
+  const branches = combineBranches([
+    [baseApply],
+    cardTypeBranches(cardTypes),
+    mechanicBranches(mechanics),
+    labelBranches(labels),
+    orFieldBranches("types", types),
+    orFieldBranches("stage", stages),
+    rarityBranches(rarities),
+  ]);
+
+  const seriesSetList =
+    !setId && seriesSetIds && seriesSetIds.size > 0
+      ? Array.from(seriesSetIds).slice(0, 10)
+      : [];
+
+  const setScopedBranches: QueryBranch[] =
+    seriesSetList.length > 0
+      ? seriesSetList.map(
+          (sid) => (q) => q.equal("set.id", sid),
+        )
+      : [(q) => q];
+
+  const allBranches = combineBranches([branches, setScopedBranches]).slice(
+    0,
+    16,
+  );
+
+  const perBranch = Math.max(
+    Math.ceil(limit / Math.max(allBranches.length, 1)),
+    8,
+  );
 
   try {
-    const briefs = (await tcgdex.card.list(query)) as CardBrief[];
+    const chunks = await Promise.all(
+      allBranches.map(async (branch) => {
+        const query = branch(Query.create()).paginate(1, perBranch);
+        return (await tcgdex.card.list(query)) as CardBrief[];
+      }),
+    );
+
+    const briefs = uniqueBriefs(chunks.flat());
     let cards = briefs.map(briefToCard);
-    if (options.setId) {
-      cards = cards.filter((c) => c.set_id === options.setId);
+
+    if (setId) {
+      cards = cards.filter((c) => c.set_id === setId);
     }
+    if (seriesSetIds && seriesSetIds.size > 0) {
+      cards = cards.filter((c) => seriesSetIds.has(c.set_id));
+    }
+
+    const format =
+      filters.format === "standard" || filters.format === "expanded"
+        ? filters.format
+        : null;
+
+    if (format) {
+      const hydrated: CardWithSet[] = [];
+      for (const brief of cards.slice(0, Math.min(cards.length, 40))) {
+        try {
+          const full = await getCardById(brief.id);
+          if (!full) continue;
+          const legal = full.legalities as Record<string, string> | null;
+          if (legal?.[format] === "Legal") hydrated.push(full);
+          if (hydrated.length >= limit) break;
+        } catch {
+          /* skip */
+        }
+      }
+      return hydrated;
+    }
+
     return cards.slice(0, limit);
   } catch {
-    // Fallback without set filter if equal('set.id') is unsupported
-    if (options.setId && trimmed) {
+    if ((setId || seriesSetIds) && trimmed) {
       const briefs = (await tcgdex.card.list(
-        Query.create().contains("name", trimmed).paginate(1, limit),
+        Query.create().contains("name", trimmed).paginate(1, limit * 2),
       )) as CardBrief[];
-      return briefs
-        .map(briefToCard)
-        .filter((c) => c.set_id === options.setId)
-        .slice(0, limit);
+      let cards = briefs.map(briefToCard);
+      if (setId) cards = cards.filter((c) => c.set_id === setId);
+      if (seriesSetIds && seriesSetIds.size > 0) {
+        cards = cards.filter((c) => seriesSetIds.has(c.set_id));
+      }
+      return cards.slice(0, limit);
     }
     throw new Error("TCGdex search failed");
   }

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
 
+import { CardFilterSheet } from "@/components/cards/card-filter-sheet";
 import { CardTile } from "@/components/cards/card-tile";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,21 +27,30 @@ import { useAddToCollection } from "@/hooks/use-collection";
 import { useCardSearch } from "@/hooks/use-card-search";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useSets } from "@/hooks/use-sets";
+import {
+  EMPTY_CARD_FILTERS,
+  countActiveFilters,
+  hasActiveFilters,
+  type CardFilters,
+} from "@/lib/cards/filters";
 import type { CollectionLocation } from "@/lib/types/database";
 
 export function AddCardDialog() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q, 350);
-  const [setId, setSetId] = useState<string>("all");
+  const [filters, setFilters] = useState<CardFilters>(EMPTY_CARD_FILTERS);
   const [location, setLocation] = useState<CollectionLocation>("binder");
   const [quantity, setQuantity] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { data: sets } = useSets();
+  const filtersOn = hasActiveFilters(filters);
+  const filterCount = countActiveFilters(filters);
+
   const { data: cards, isFetching } = useCardSearch({
     q: debouncedQ,
-    setId: setId === "all" ? undefined : setId,
+    filters,
     limit: 36,
   });
   const add = useAddToCollection();
@@ -75,52 +85,51 @@ export function AddCardDialog() {
         <DialogHeader>
           <DialogTitle>Add from catalog</DialogTitle>
           <DialogDescription>
-            Search by name, number, or set. Tag each add as binder, stash, or
-            bulk.
+            Search by name or filters. Tag each add as binder, stash, or bulk.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 sm:grid-cols-[1fr_180px_120px]">
-          <div className="relative">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
             <Input
               className="pl-8"
               placeholder="Search cards…"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onValueChange={setQ}
             />
           </div>
-          <Select
-            value={setId}
-            onValueChange={(v) => setSetId(v ?? "all")}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Set" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All sets</SelectItem>
-              {(sets ?? []).map((set) => (
-                <SelectItem key={set.id} value={set.id}>
-                  {set.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={location}
-            onValueChange={(v) =>
-              setLocation((v ?? "binder") as CollectionLocation)
-            }
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="binder">Binder</SelectItem>
-              <SelectItem value="stash">Stash</SelectItem>
-              <SelectItem value="bulk">Bulk</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={location}
+              onValueChange={(v) =>
+                setLocation((v ?? "binder") as CollectionLocation)
+              }
+            >
+              <SelectTrigger className="w-[120px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="binder">Binder</SelectItem>
+                <SelectItem value="stash">Stash</SelectItem>
+                <SelectItem value="bulk">Bulk</SelectItem>
+              </SelectContent>
+            </Select>
+            <CardFilterSheet
+              value={filters}
+              onApply={setFilters}
+              sets={sets}
+            />
+            {filtersOn ? (
+              <button
+                type="button"
+                className="text-xs font-medium text-primary hover:underline"
+                onClick={() => setFilters(EMPTY_CARD_FILTERS)}
+              >
+                Clear ({filterCount})
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto rounded-md border bg-muted/20 p-3">
@@ -142,9 +151,9 @@ export function AddCardDialog() {
             </div>
           ) : (
             <p className="py-16 text-center text-sm text-muted-foreground">
-              {debouncedQ.trim().length >= 2
-                ? "No cards matched. Try another name, set filter, or card id (e.g. sv03-125)."
-                : "Type at least 2 characters to search TCGdex (e.g. Charizard, Nest Ball)."}
+              {debouncedQ.trim().length >= 2 || filtersOn
+                ? "No cards matched. Try another name or adjust filters."
+                : "Type a name or apply filters to search TCGdex."}
             </p>
           )}
         </div>
@@ -170,8 +179,8 @@ export function AddCardDialog() {
                 min={1}
                 className="w-20"
                 value={quantity}
-                onChange={(e) =>
-                  setQuantity(Math.max(1, Number(e.target.value) || 1))
+                onValueChange={(v) =>
+                  setQuantity(Math.max(1, Number(v) || 1))
                 }
               />
             </div>

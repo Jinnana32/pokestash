@@ -39,8 +39,10 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/login") || pathname.startsWith("/auth");
   // Route Handler enforces CATALOG_SYNC_SECRET / session itself
   const isSyncCatalog = pathname.startsWith("/api/admin/sync-catalog");
+  // Shared binder viewer; RLS decides what a signed-out visitor can read
+  const isBinderViewer = /^\/binders\/[0-9a-f-]{36}\/?$/i.test(pathname);
 
-  if (!user && !isPublicAuthRoute && !isSyncCatalog) {
+  if (!user && !isPublicAuthRoute && !isSyncCatalog && !isBinderViewer) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("next", pathname);

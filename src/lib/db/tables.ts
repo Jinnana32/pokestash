@@ -8,4 +8,7 @@ export const tables = {
   collectionItems: "pokestash_collection_items",
   decks: "pokestash_decks",
   deckCards: "pokestash_deck_cards",
+  binders: "pokestash_binders",
+  binderPages: "pokestash_binder_pages",
+  binderSlots: "pokestash_binder_slots",
 } as const;

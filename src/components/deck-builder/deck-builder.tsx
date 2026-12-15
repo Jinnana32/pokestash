@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { CardFilterSheet } from "@/components/cards/card-filter-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,6 +43,12 @@ import {
   useUpdateDeck,
 } from "@/hooks/use-decks";
 import { useSets } from "@/hooks/use-sets";
+import {
+  EMPTY_CARD_FILTERS,
+  countActiveFilters,
+  hasActiveFilters,
+  type CardFilters,
+} from "@/lib/cards/filters";
 import {
   computeMissing,
   deckCounts,
@@ -100,8 +107,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
 
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q, 350);
-  const [setId, setSetId] = useState("all");
-  const [supertype, setSupertype] = useState("all");
+  const [filters, setFilters] = useState<CardFilters>(EMPTY_CARD_FILTERS);
   const [searchOwnership, setSearchOwnership] =
     useState<OwnershipFilter>("all");
   const [deckOwnership, setDeckOwnership] = useState<OwnershipFilter>("all");
@@ -118,11 +124,12 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
     [ownedMap],
   );
 
+  const filtersOn = hasActiveFilters(filters);
+  const filterCount = countActiveFilters(filters);
+
   const { data: catalog, isFetching } = useCardSearch({
     q: debouncedQ,
-    setId: setId === "all" ? undefined : setId,
-    supertype: supertype === "all" ? undefined : supertype,
-    format: "all",
+    filters,
     ownership: searchOwnership,
     ownedIds,
     limit: 60,
@@ -388,44 +395,33 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                     onValueChange={setQ}
                   />
                 </div>
-                <OwnershipToggle
-                  value={searchOwnership}
-                  onChange={setSearchOwnership}
-                  className="w-full [&>button]:flex-1"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <Select
-                    value={setId}
-                    onValueChange={(v) => setSetId(v ?? "all")}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Set" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All sets</SelectItem>
-                      {(sets ?? []).map((set) => (
-                        <SelectItem key={set.id} value={set.id}>
-                          {set.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={supertype}
-                    onValueChange={(v) => setSupertype(v ?? "all")}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All types</SelectItem>
-                      <SelectItem value="Pokémon">Pokémon</SelectItem>
-                      <SelectItem value="Trainer">Trainer</SelectItem>
-                      <SelectItem value="Energy">Energy</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="flex items-center gap-2">
+                  <OwnershipToggle
+                    value={searchOwnership}
+                    onChange={setSearchOwnership}
+                    className="min-w-0 flex-1 [&>button]:flex-1"
+                  />
+                  <CardFilterSheet
+                    value={filters}
+                    onApply={setFilters}
+                    sets={sets}
+                  />
                 </div>
-                {debouncedQ.trim().length >= 2 || setId !== "all" ? (
+                {filtersOn ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                      {filterCount} active
+                    </span>
+                    <button
+                      type="button"
+                      className="text-[10px] font-medium text-primary hover:underline"
+                      onClick={() => setFilters(EMPTY_CARD_FILTERS)}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : null}
+                {debouncedQ.trim().length >= 2 || filtersOn ? (
                   <p className="text-xs text-muted-foreground">
                     {isFetching
                       ? "Searching…"
@@ -482,7 +478,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                     </div>
                   ) : (
                     <p className="py-16 text-center text-sm text-muted-foreground">
-                      Type a name to search TCGdex.
+                      Type a name or apply filters to search TCGdex.
                     </p>
                   )}
                 </div>
