@@ -92,11 +92,13 @@ export function BinderCover({
   name,
   className,
   sizes = "160px",
+  placeholderIcon: PlaceholderIcon = BookOpen,
 }: {
   src: string | null | undefined;
   name: string;
   className?: string;
   sizes?: string;
+  placeholderIcon?: typeof BookOpen;
 }) {
   return (
     <div
@@ -117,7 +119,7 @@ export function BinderCover({
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_30%_20%,oklch(0.45_0.08_200),oklch(0.26_0.03_225))]">
           <div className="absolute inset-y-0 left-0 w-2 bg-primary/70" />
-          <BookOpen className="size-1/4 text-white/40" />
+          <PlaceholderIcon className="size-1/4 text-white/40" />
         </div>
       )}
     </div>

@@ -6,16 +6,25 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ClipboardCopy,
+  ImageIcon,
   LayoutGrid,
   List,
   Loader2,
   Minus,
   Plus,
   Search,
+  Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { CoverPickerDialog } from "@/components/binders/cover-picker-dialog";
 import { CardFilterSheet } from "@/components/cards/card-filter-sheet";
+import {
+  AddToCollectionPopover,
+  CopyPips,
+} from "@/components/deck-builder/add-to-collection-popover";
+import { DeckCover } from "@/components/deck-builder/deck-cover";
+import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,6 +46,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useOwnedQuantityMap } from "@/hooks/use-collection";
 import {
   maxCopiesForCard,
+  pickFallbackCover,
   useDeck,
   useDeckCards,
   useSetDeckCardQuantity,
@@ -114,6 +124,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [draftMode, setDraftMode] = useState(true);
   const [deckView, setDeckView] = useState<"grid" | "list">("grid");
   const [deckName, setDeckName] = useState("");
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [tournamentOpen, setTournamentOpen] = useState(false);
 
   useEffect(() => {
     if (deck?.name) setDeckName(deck.name);
@@ -144,6 +156,16 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   }, [deckCards]);
 
   const counts = useMemo(() => deckCounts(deckCards ?? []), [deckCards]);
+  const fallbackCover = useMemo(() => pickFallbackCover(deckCards ?? []), [deckCards]);
+  const coverCards = useMemo(() => (deckCards ?? []).map((row) => row.cards), [deckCards]);
+  const setCover = (url: string | null) =>
+    updateDeck.mutate(
+      { cover_image_url: url },
+      {
+        onSuccess: () => toast.success(url ? "Deck cover updated" : "Deck cover removed"),
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't update cover"),
+      },
+    );
   const missing = useMemo(
     () => computeMissing(deckCards ?? [], ownedMap ?? new Map()),
     [deckCards, ownedMap],
@@ -228,6 +250,23 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
             </Link>
           }
         />
+        <button
+          type="button"
+          onClick={() => setCoverOpen(true)}
+          className="group relative shrink-0 overflow-hidden rounded-[4px]"
+          aria-label="Change deck cover"
+          title="Change deck cover"
+        >
+          <DeckCover
+            src={deck.cover_image_url ?? fallbackCover}
+            name={deck.name}
+            className="h-9 w-[26px] rounded-[4px]"
+            sizes="32px"
+          />
+          <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition group-hover:opacity-100">
+            <ImageIcon className="size-3.5" />
+          </span>
+        </button>
         <Input
           className="h-8 max-w-[220px] font-semibold"
           value={deckName}
@@ -332,6 +371,18 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                     Search on the right and click a card to add it. Click the
                     quantity badge to bump copies.
                   </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => setTournamentOpen(true)}
+                  >
+                    <Trophy className="size-4 text-amber-600" />
+                    Start from a tournament list
+                  </Button>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Creates a new deck from an official event list.
+                  </p>
                 </div>
               ) : sortedDeckCards.length === 0 ? (
                 <div className="flex min-h-[40vh] flex-col items-center justify-center text-center">
@@ -349,6 +400,15 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                       owned={ownedMap?.get(row.card_id) ?? 0}
                       onInc={() => bump(row.card_id, 1, row.cards, false)}
                       onDec={() => bump(row.card_id, -1, row.cards, false)}
+                      isCover={
+                        !!deck.cover_image_url &&
+                        [row.cards.image_large, row.cards.image_small].includes(
+                          deck.cover_image_url,
+                        )
+                      }
+                      onSetCover={() =>
+                        setCover(row.cards.image_large ?? row.cards.image_small)
+                      }
                     />
                   ))}
                 </div>
@@ -512,6 +572,20 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
           </Tabs>
         </aside>
       </div>
+
+      <CoverPickerDialog
+        open={coverOpen}
+        onOpenChange={setCoverOpen}
+        value={deck.cover_image_url}
+        onSelect={setCover}
+        cards={coverCards}
+        description="Pick a card from this deck. Without a cover, the deck's most-played Pokémon is used."
+      />
+      <TournamentListDialog
+        open={tournamentOpen}
+        onOpenChange={setTournamentOpen}
+        defaultFormat={deck.format}
+      />
     </div>
   );
 }
@@ -519,24 +593,34 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
 function DeckCardThumb({
   row,
   owned,
+  isCover,
   onInc,
   onDec,
+  onSetCover,
 }: {
   row: DeckCardWithCard;
   owned: number;
+  isCover: boolean;
   onInc: () => void;
   onDec: () => void;
+  onSetCover: () => void;
 }) {
   const short = owned < row.quantity;
+  const [addOpen, setAddOpen] = useState(false);
   return (
-    <div
-      className={cn(
-        "group relative overflow-hidden rounded-md border bg-background shadow-sm",
-        short && "opacity-55 grayscale",
-      )}
-    >
-      <button type="button" className="block w-full" onClick={onInc}>
-        <div className="relative aspect-[245/342] bg-muted/30">
+    <div className="group relative overflow-hidden rounded-md border bg-background shadow-sm">
+      <button
+        type="button"
+        className={cn("block w-full", short && "cursor-default")}
+        onClick={short ? undefined : onInc}
+        tabIndex={short ? -1 : undefined}
+      >
+        <div
+          className={cn(
+            "relative aspect-[245/342] bg-muted/30 transition",
+            short && "opacity-55 grayscale",
+          )}
+        >
           {row.cards.image_small ? (
             <Image
               src={row.cards.image_small}
@@ -554,7 +638,57 @@ function DeckCardThumb({
         </div>
       </button>
 
-      {/* Limitless-style qty badge */}
+      {(row.cards.image_large || row.cards.image_small) && (
+        <button
+          type="button"
+          onClick={onSetCover}
+          disabled={isCover}
+          aria-label={isCover ? "Deck cover" : `Set ${row.cards.name} as deck cover`}
+          title={isCover ? "Deck cover" : "Set as deck cover"}
+          className={cn(
+            "absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-full bg-background/90 shadow-sm transition",
+            isCover
+              ? "text-primary opacity-100"
+              : "opacity-0 group-hover:opacity-100 hover:text-primary focus-visible:opacity-100",
+          )}
+        >
+          <ImageIcon className="size-3.5" />
+        </button>
+      )}
+
+      {short ? (
+        <>
+          <div
+            className={cn(
+              "absolute inset-0 flex items-center justify-center bg-background/40 p-2 transition group-hover:opacity-100 focus-within:opacity-100",
+              addOpen ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <AddToCollectionPopover
+              card={row.cards}
+              deckQty={row.quantity}
+              owned={owned}
+              onOpenChange={setAddOpen}
+              trigger={
+                <Button size="sm" className="h-8 gap-1 px-2.5 text-xs shadow-md">
+                  <Plus className="size-3.5" />
+                  Add to collection
+                </Button>
+              }
+            />
+          </div>
+          <div
+            className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 rounded-md bg-background/90 px-2 py-1 shadow-md"
+            aria-label={`Deck runs ${row.quantity}, you own ${owned}`}
+          >
+            <span className="text-xs leading-none font-bold text-muted-foreground tabular-nums">
+              {row.quantity}
+            </span>
+            <CopyPips total={row.quantity} owned={owned} className="max-w-16" />
+          </div>
+        </>
+      ) : (
+        // Limitless-style qty badge
       <div className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5">
         <button
           type="button"
@@ -590,6 +724,7 @@ function DeckCardThumb({
           <Plus className="size-3" />
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -613,12 +748,14 @@ function DeckListView({
         return (
           <div
             key={row.id}
-            className={cn(
-              "flex items-center gap-3 rounded-md border bg-background px-2 py-1.5",
-              short && "opacity-60",
-            )}
+            className="flex items-center gap-3 rounded-md border bg-background px-2 py-1.5"
           >
-            <div className="relative size-10 shrink-0 overflow-hidden rounded">
+            <div
+              className={cn(
+                "relative size-10 shrink-0 overflow-hidden rounded",
+                short && "opacity-55 grayscale",
+              )}
+            >
               {row.cards.image_small ? (
                 <Image
                   src={row.cards.image_small}
@@ -637,25 +774,47 @@ function DeckListView({
                 {short ? ` · own ${owned}/${row.quantity}` : ""}
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => onDec(row)}
-              >
-                <Minus className="size-3" />
-              </Button>
-              <span className="w-5 text-center text-sm font-semibold">
-                {row.quantity}
-              </span>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => onInc(row)}
-              >
-                <Plus className="size-3" />
-              </Button>
-            </div>
+            {short ? (
+              <div className="flex items-center gap-2">
+                <AddToCollectionPopover
+                  card={row.cards}
+                  deckQty={row.quantity}
+                  owned={owned}
+                  trigger={
+                    <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                      <Plus className="size-3" />
+                      Add to collection
+                    </Button>
+                  }
+                />
+                <span className="flex w-12 flex-col items-center gap-1">
+                  <span className="text-sm leading-none font-semibold text-muted-foreground">
+                    {row.quantity}
+                  </span>
+                  <CopyPips total={row.quantity} owned={owned} />
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onDec(row)}
+                >
+                  <Minus className="size-3" />
+                </Button>
+                <span className="w-5 text-center text-sm font-semibold">
+                  {row.quantity}
+                </span>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onInc(row)}
+                >
+                  <Plus className="size-3" />
+                </Button>
+              </div>
+            )}
           </div>
         );
       })}

@@ -58,6 +58,7 @@ type DeckRow = {
   user_id: string;
   name: string;
   format: DeckFormat;
+  cover_image_url: string | null;
   created_at: string;
   updated_at: string;
 };

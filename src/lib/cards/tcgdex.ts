@@ -8,6 +8,7 @@ import type {
   SearchFilterPayload,
 } from "@/lib/cards/filters";
 import { RARITY_OPTIONS, SERIES_OPTIONS } from "@/lib/cards/filters";
+import { limitlessImageUrls } from "@/lib/limitless/set-codes";
 import type { CardWithSet, Json } from "@/lib/types/database";
 
 const tcgdex = new TCGdex("en");
@@ -105,8 +106,10 @@ function setIdFromCardId(id: string, localId: string) {
   return idx > 0 ? id.slice(0, idx) : id;
 }
 
-function imagePair(image?: string | null) {
-  if (!image) return { small: null as string | null, large: null as string | null };
+function imagePair(image: string | null | undefined, setId: string, number: string) {
+  if (!image) {
+    return limitlessImageUrls(setId, number) ?? { small: null as string | null, large: null as string | null };
+  }
   return {
     small: `${image}/low.webp`,
     large: `${image}/high.webp`,
@@ -129,7 +132,7 @@ function legalitiesFrom(legal?: { standard?: boolean; expanded?: boolean } | nul
 function briefToCard(brief: CardBrief): CardWithSet {
   const localId = String(brief.localId);
   const setId = setIdFromCardId(brief.id, localId);
-  const imgs = imagePair(brief.image);
+  const imgs = imagePair(brief.image, setId, localId);
   return {
     id: brief.id,
     set_id: setId,
@@ -160,7 +163,7 @@ function briefToCard(brief: CardBrief): CardWithSet {
 function mapFullCard(card: FullCard, setDetails: FullSet | null): CatalogCard {
   const now = new Date().toISOString();
   const localId = String(card.localId);
-  const imgs = imagePair(card.image);
+  const imgs = imagePair(card.image, card.set.id, localId);
   const series =
     setDetails?.serie && typeof setDetails.serie === "object"
       ? (setDetails.serie.name ?? null)

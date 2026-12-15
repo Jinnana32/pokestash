@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Loader2, Plus, Trash2 } from "lucide-react";
+import { Copy, Loader2, Plus, Trash2, Trophy } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,10 @@ import {
   useDeleteDeck,
   useDuplicateDeck,
 } from "@/hooks/use-decks";
+import { DeckCover } from "@/components/deck-builder/deck-cover";
+import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
 import type { DeckFormat } from "@/lib/types/database";
+import { cn } from "@/lib/utils";
 
 export function DecksList() {
   const router = useRouter();
@@ -37,6 +40,7 @@ export function DecksList() {
   const duplicate = useDuplicateDeck();
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("standard");
+  const [tournamentOpen, setTournamentOpen] = useState(false);
 
   async function handleCreate() {
     const trimmed = name.trim() || "Untitled deck";
@@ -94,7 +98,20 @@ export function DecksList() {
             </Button>
           </div>
         </CardHeader>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-(--card-spacing) pt-4 text-sm text-muted-foreground">
+          <Trophy className="size-4 text-amber-600" />
+          <span>Want a proven list instead?</span>
+          <Button size="sm" variant="outline" onClick={() => setTournamentOpen(true)}>
+            Start from a tournament list
+          </Button>
+        </div>
       </Card>
+
+      <TournamentListDialog
+        open={tournamentOpen}
+        onOpenChange={setTournamentOpen}
+        defaultFormat={format}
+      />
 
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-20 text-muted-foreground">
@@ -102,40 +119,62 @@ export function DecksList() {
           Loading decks…
         </div>
       ) : decks && decks.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {decks.map((deck) => (
             <div
               key={deck.id}
-              className="flex items-start justify-between gap-3 rounded-xl border bg-card p-4"
+              className="group overflow-hidden rounded-xl border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
             >
-              <Link href={`/decks/${deck.id}`} className="min-w-0 flex-1">
-                <div className="truncate font-medium">{deck.name}</div>
-                <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                  <Badge variant="secondary" className="capitalize">
-                    {deck.format}
-                  </Badge>
-                  <span>
-                    Updated {new Date(deck.updated_at).toLocaleDateString()}
-                  </span>
-                </div>
+              <Link
+                href={`/decks/${deck.id}`}
+                className="relative block aspect-[4/3] overflow-hidden bg-muted"
+              >
+                <DeckCover
+                  src={deck.cover_image_url ?? deck.fallback_cover}
+                  name={deck.name}
+                  className="absolute inset-0 rounded-none shadow-none ring-0 transition duration-300 group-hover:scale-[1.02]"
+                />
+                <span
+                  className={cn(
+                    "absolute right-2 bottom-2 rounded-md bg-background/90 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums shadow-sm",
+                    deck.card_count === 60 ? "text-foreground" : "text-amber-700",
+                  )}
+                >
+                  {deck.card_count}/60
+                </span>
               </Link>
-              <div className="flex gap-1">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => duplicate.mutate(deck.id)}
-                >
-                  <Copy className="size-3.5" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  onClick={() => removeDeck.mutate(deck.id)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
+              <div className="flex items-start justify-between gap-3 p-3">
+                <Link href={`/decks/${deck.id}`} className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{deck.name}</div>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Badge variant="secondary" className="capitalize">
+                      {deck.format}
+                    </Badge>
+                    <span>
+                      Updated {new Date(deck.updated_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                </Link>
+                <div className="flex gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8"
+                    aria-label="Duplicate deck"
+                    onClick={() => duplicate.mutate(deck.id)}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8"
+                    aria-label="Delete deck"
+                    onClick={() => removeDeck.mutate(deck.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
               </div>
             </div>
           ))}

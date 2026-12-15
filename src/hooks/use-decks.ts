@@ -12,6 +12,26 @@ import type {
   DeckRow,
 } from "@/lib/types/database";
 
+export type DeckSummary = DeckRow & {
+  card_count: number;
+  /** Art to show when no cover is chosen: the deck's most-played Pokémon. */
+  fallback_cover: string | null;
+};
+
+type DeckListRow = DeckRow & {
+  deck_cards: {
+    quantity: number;
+    cards: Pick<CardWithSet, "supertype" | "image_small" | "image_large"> | null;
+  }[];
+};
+
+export function pickFallbackCover(rows: DeckListRow["deck_cards"]) {
+  const withArt = rows.filter((r) => r.cards?.image_large || r.cards?.image_small);
+  const pokemon = withArt.filter((r) => /pok[eé]mon/i.test(r.cards!.supertype));
+  const best = (pokemon.length ? pokemon : withArt).sort((a, b) => b.quantity - a.quantity)[0];
+  return best ? (best.cards!.image_large ?? best.cards!.image_small) : null;
+}
+
 export function useDecks() {
   return useQuery({
     queryKey: ["decks"],
@@ -19,10 +39,18 @@ export function useDecks() {
       const supabase = createClient();
       const { data, error } = await supabase
         .from(tables.decks)
-        .select("*")
+        .select(
+          "*, deck_cards:pokestash_deck_cards(quantity, cards:card_id(supertype, image_small, image_large))",
+        )
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      return data as DeckRow[];
+      return (data as unknown as DeckListRow[]).map<DeckSummary>(
+        ({ deck_cards, ...deck }) => ({
+          ...deck,
+          card_count: deck_cards.reduce((sum, r) => sum + r.quantity, 0),
+          fallback_cover: pickFallbackCover(deck_cards),
+        }),
+      );
     },
   });
 }
@@ -98,7 +126,11 @@ export function useUpdateDeck(deckId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (patch: { name?: string; format?: DeckFormat }) => {
+    mutationFn: async (patch: {
+      name?: string;
+      format?: DeckFormat;
+      cover_image_url?: string | null;
+    }) => {
       const supabase = createClient();
       const { data, error } = await supabase
         .from(tables.decks)
@@ -167,6 +199,7 @@ export function useDuplicateDeck() {
           user_id: user.id,
           name: `${deck.name} (copy)`,
           format: deck.format,
+          cover_image_url: deck.cover_image_url,
         })
         .select()
         .single();
