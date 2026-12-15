@@ -273,6 +273,41 @@ export async function getDecklist(listId: string): Promise<OfficialDecklist> {
   return { listId, title, decklist };
 }
 
+const PLAY_API = "https://play.limitlesstcg.com/api";
+
+type PlayStanding = {
+  player: string;
+  name: string;
+  deck?: { name?: string } | null;
+  decklist?: Partial<LimitlessDecklist> | null;
+};
+
+/** A player's list from an online event on play.limitlesstcg.com (public JSON API). */
+export async function getPlayDecklist(tournamentId: string, player: string) {
+  if (!/^[a-z0-9]+$/i.test(tournamentId)) throw new LimitlessParseError("Invalid tournament id");
+  const res = await fetch(`${PLAY_API}/tournaments/${tournamentId}/standings`, {
+    headers: { Accept: "application/json" },
+    next: { revalidate: 3600 },
+  });
+  if (!res.ok) throw new Error(`Limitless request failed (${res.status})`);
+  const standings = (await res.json()) as PlayStanding[];
+  const wanted = player.toLowerCase();
+  const row = standings.find((s) => s.player?.toLowerCase() === wanted);
+  if (!row) throw new LimitlessParseError("That player isn't in this tournament's standings");
+  const decklist: LimitlessDecklist = {
+    pokemon: row.decklist?.pokemon ?? [],
+    trainer: row.decklist?.trainer ?? [],
+    energy: row.decklist?.energy ?? [],
+  };
+  if (decklistTotal(decklist) === 0) {
+    throw new LimitlessParseError("This player's decklist isn't published");
+  }
+  return {
+    title: `${row.deck?.name ?? "Deck"} by ${row.name || row.player}`,
+    decklist,
+  };
+}
+
 export function decklistTotal(decklist: LimitlessDecklist) {
   return [...decklist.pokemon, ...decklist.trainer, ...decklist.energy].reduce(
     (sum, c) => sum + c.count,

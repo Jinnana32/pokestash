@@ -1,4 +1,5 @@
 import { ensureCardInDb } from "@/lib/cards/ensure";
+import { preferredPrinting } from "@/lib/cards/printings";
 import { resolveCardForImport } from "@/lib/cards/tcgdex";
 import { tables } from "@/lib/db/tables";
 import type { LimitlessCardEntry, LimitlessDecklist } from "@/lib/limitless/client";
@@ -7,7 +8,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const CONCURRENCY = 6;
 
-export type ResolvedEntry = LimitlessCardEntry & { cardId: string | null };
+export type ResolvedEntry = LimitlessCardEntry & {
+  section: keyof LimitlessDecklist;
+  cardId: string | null;
+};
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
   const out: R[] = new Array(items.length);
@@ -38,7 +42,9 @@ function normalizeName(name: string) {
  * from TCGdex into the catalog. Unresolvable entries get `cardId: null`.
  */
 export async function resolveDecklist(decklist: LimitlessDecklist): Promise<ResolvedEntry[]> {
-  const entries = [...decklist.pokemon, ...decklist.trainer, ...decklist.energy];
+  const entries = (["pokemon", "trainer", "energy"] as const).flatMap((section) =>
+    decklist[section].map((entry) => ({ ...entry, section })),
+  );
   const candidates = entries.map((e) => candidateCardIds(e.set, e.number));
 
   const admin = createAdminClient();
@@ -53,6 +59,8 @@ export async function resolveDecklist(decklist: LimitlessDecklist): Promise<Reso
   return mapLimit(indexed, CONCURRENCY, async ({ entry, ids }) => {
     const cached = ids.find((id) => known.has(id));
     if (cached) return { ...entry, cardId: cached };
+
+    if (!entry.set) return { ...entry, cardId: await resolveByName(entry.name) };
 
     for (const id of ids) {
       try {
@@ -79,6 +87,18 @@ export async function resolveDecklist(decklist: LimitlessDecklist): Promise<Reso
         /* try next scope */
       }
     }
-    return { ...entry, cardId: null };
+    return { ...entry, cardId: await resolveByName(entry.name) };
   });
+}
+
+/** Newest Standard-legal printing for a bare card name, synced into the catalog. */
+async function resolveByName(name: string): Promise<string | null> {
+  try {
+    const printing = await preferredPrinting(name);
+    if (!printing) return null;
+    await ensureCardInDb(printing.id);
+    return printing.id;
+  } catch {
+    return null;
+  }
 }

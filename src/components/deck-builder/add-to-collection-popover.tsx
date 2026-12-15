@@ -16,19 +16,61 @@ import type { CardWithSet, CollectionLocation } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const LOCATION_KEY = "pokestash:add-location";
-const LOCATIONS: { value: CollectionLocation; label: string }[] = [
+export const LOCATIONS: { value: CollectionLocation; label: string }[] = [
   { value: "binder", label: "Binder" },
   { value: "stash", label: "Stash" },
   { value: "bulk", label: "Bulk" },
 ];
 
-function readSavedLocation(): CollectionLocation {
+export function readSavedLocation(): CollectionLocation {
   try {
     const saved = window.localStorage.getItem(LOCATION_KEY);
     return LOCATIONS.some((l) => l.value === saved) ? (saved as CollectionLocation) : "binder";
   } catch {
     return "binder";
   }
+}
+
+export function saveLocation(value: CollectionLocation) {
+  try {
+    window.localStorage.setItem(LOCATION_KEY, value);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function LocationToggle({
+  value,
+  onChange,
+  className,
+}: {
+  value: CollectionLocation;
+  onChange: (value: CollectionLocation) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid grid-cols-3 rounded-lg bg-muted p-0.5", className)}>
+      {LOCATIONS.map((l) => (
+        <button
+          key={l.value}
+          type="button"
+          onClick={() => {
+            onChange(l.value);
+            saveLocation(l.value);
+          }}
+          aria-pressed={value === l.value}
+          className={cn(
+            "rounded-md px-2 py-1 text-xs font-medium transition",
+            value === l.value
+              ? "bg-background shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** One pip per copy the deck runs: owned (solid), being added (outlined), missing (dashed). */
@@ -95,15 +137,6 @@ export function AddToCollectionPopover({
     }
     setOpen(next);
     onOpenChange?.(next);
-  }
-
-  function chooseLocation(value: CollectionLocation) {
-    setLocation(value);
-    try {
-      window.localStorage.setItem(LOCATION_KEY, value);
-    } catch {
-      /* storage unavailable */
-    }
   }
 
   function submit() {
@@ -174,24 +207,7 @@ export function AddToCollectionPopover({
 
         <div className="space-y-1">
           <span className="text-xs font-medium">Put in</span>
-          <div className="grid grid-cols-3 rounded-lg bg-muted p-0.5">
-            {LOCATIONS.map((l) => (
-              <button
-                key={l.value}
-                type="button"
-                onClick={() => chooseLocation(l.value)}
-                aria-pressed={location === l.value}
-                className={cn(
-                  "rounded-md py-1 text-xs font-medium transition",
-                  location === l.value
-                    ? "bg-background shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
+          <LocationToggle value={location} onChange={setLocation} />
         </div>
 
         <Button className="w-full" onClick={submit} disabled={add.isPending}>

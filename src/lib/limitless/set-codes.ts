@@ -33,6 +33,11 @@ export const LIMITLESS_SET_CODES: Record<string, string> = {
   WHT: "sv10.5w",
   SVE: "sve",
   SVP: "svp",
+  "PR-SV": "svp",
+  "PR-SW": "swshp",
+  "PR-SM": "smp",
+  "PR-XY": "xyp",
+  "PR-BLW": "bwp",
   // Sword & Shield
   SSH: "swsh1",
   RCL: "swsh2",
@@ -111,9 +116,15 @@ function padsNumbers(setId: string) {
   return /^(sv|me|mee|mep|svp|sve|30th)/.test(setId);
 }
 
-const TCG_LIVE_CODE_BY_SET = Object.fromEntries(
-  Object.entries(LIMITLESS_SET_CODES).map(([code, setId]) => [setId, code]),
-);
+/** First code listed for each set is the canonical one (e.g. SVP, not PR-SV). */
+const TCG_LIVE_CODE_BY_SET: Record<string, string> = {};
+for (const [code, setId] of Object.entries(LIMITLESS_SET_CODES)) {
+  TCG_LIVE_CODE_BY_SET[setId] ??= code;
+}
+
+export function tcgLiveCode(setId: string): string | null {
+  return TCG_LIVE_CODE_BY_SET[setId] ?? null;
+}
 
 /**
  * Card art from Limitless' CDN, for cards TCGdex has no image for

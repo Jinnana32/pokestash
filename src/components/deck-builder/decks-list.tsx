@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Loader2, Plus, Trash2, Trophy } from "lucide-react";
+import { Copy, Link2, Loader2, Plus, Trash2, Trophy } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,9 @@ import {
   useDuplicateDeck,
 } from "@/hooks/use-decks";
 import { DeckCover } from "@/components/deck-builder/deck-cover";
+import { ImportDeckDialog } from "@/components/deck-builder/import-deck-dialog";
 import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
+import { usePasteImport, usePasteShortcutLabel } from "@/hooks/use-paste-import";
 import type { DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +43,19 @@ export function DecksList() {
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("standard");
   const [tournamentOpen, setTournamentOpen] = useState(false);
+  const [importRequest, setImportRequest] = useState({
+    open: false,
+    input: "",
+    autoStart: false,
+    nonce: 0,
+  });
+  const pasteShortcut = usePasteShortcutLabel();
+
+  function openImport(input: string, autoStart: boolean) {
+    setImportRequest((r) => ({ open: true, input, autoStart, nonce: r.nonce + 1 }));
+  }
+
+  usePasteImport((text) => openImport(text, true), !importRequest.open && !tournamentOpen);
 
   async function handleCreate() {
     const trimmed = name.trim() || "Untitled deck";
@@ -98,18 +113,37 @@ export function DecksList() {
             </Button>
           </div>
         </CardHeader>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-(--card-spacing) pt-4 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-(--card-spacing) pt-4 text-sm text-muted-foreground">
           <Trophy className="size-4 text-amber-600" />
           <span>Want a proven list instead?</span>
           <Button size="sm" variant="outline" onClick={() => setTournamentOpen(true)}>
             Start from a tournament list
           </Button>
+          <Button size="sm" variant="outline" onClick={() => openImport("", false)}>
+            <Link2 className="size-3.5" />
+            Import deck
+          </Button>
+          <span className="text-xs">
+            or press{" "}
+            <kbd className="rounded border bg-muted px-1 py-px font-sans text-[11px] text-foreground">
+              {pasteShortcut ?? "⌘V / Ctrl+V"}
+            </kbd>{" "}
+            to paste a link
+          </span>
         </div>
       </Card>
 
       <TournamentListDialog
         open={tournamentOpen}
         onOpenChange={setTournamentOpen}
+        defaultFormat={format}
+      />
+      <ImportDeckDialog
+        key={importRequest.nonce}
+        open={importRequest.open}
+        onOpenChange={(open) => setImportRequest((r) => ({ ...r, open }))}
+        initialInput={importRequest.input}
+        autoStart={importRequest.autoStart}
         defaultFormat={format}
       />
 
