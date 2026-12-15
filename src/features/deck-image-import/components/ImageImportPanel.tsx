@@ -47,7 +47,8 @@ function itemsFrom(cards: RecognizedCard[], rowsById: Map<string, IndexRow>): Re
 
 function deckNameFrom(file: File | null) {
   const base = file?.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
-  return base && !/^(image|screenshot|img|photo)\b/i.test(base) ? base.slice(0, 80) : "Imported deck";
+  const meaningful = base && /[a-z]{3}/i.test(base) && !/^(image|screenshot|img|photo)\b/i.test(base);
+  return meaningful ? base.slice(0, 80) : "Imported deck";
 }
 
 export function ImageImportPanel({
@@ -170,8 +171,8 @@ export function ImageImportPanel({
 
   if (state.phase === "review") {
     return (
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="min-h-0 overflow-y-auto">
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="lg:min-h-0 lg:overflow-y-auto">
           {preview(redrawing)}
           <p className="mt-2 text-[11px] text-muted-foreground">
             {redrawing
@@ -205,8 +206,8 @@ export function ImageImportPanel({
 
   if (state.phase === "no_grid") {
     return (
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-h-0 overflow-y-auto">{preview(true)}</div>
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="lg:min-h-0 lg:overflow-y-auto">{preview(true)}</div>
         <div className="flex flex-col gap-3 text-sm">
           <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

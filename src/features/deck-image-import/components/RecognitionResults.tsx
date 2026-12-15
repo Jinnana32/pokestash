@@ -154,7 +154,7 @@ export function RecognitionResults({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={name}
@@ -246,7 +246,7 @@ export function RecognitionResults({
         </p>
       ))}
 
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border bg-background">
+      <ul className="divide-y rounded-lg border bg-background lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {visible.length ? (
           visible.map((item) => (
             <CardMatchReview

@@ -16,10 +16,13 @@ export type DeckSummary = DeckRow & {
   card_count: number;
   /** Art to show when no cover is chosen: the deck's most-played Pokémon. */
   fallback_cover: string | null;
+  /** Copies required per card id, for collection gap checks on the decks page. */
+  card_quantities: { card_id: string; quantity: number }[];
 };
 
 type DeckListRow = DeckRow & {
   deck_cards: {
+    card_id: string;
     quantity: number;
     cards: Pick<CardWithSet, "supertype" | "image_small" | "image_large"> | null;
   }[];
@@ -40,7 +43,7 @@ export function useDecks() {
       const { data, error } = await supabase
         .from(tables.decks)
         .select(
-          "*, deck_cards:pokestash_deck_cards(quantity, cards:card_id(supertype, image_small, image_large))",
+          "*, deck_cards:pokestash_deck_cards(card_id, quantity, cards:card_id(supertype, image_small, image_large))",
         )
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -49,6 +52,10 @@ export function useDecks() {
           ...deck,
           card_count: deck_cards.reduce((sum, r) => sum + r.quantity, 0),
           fallback_cover: pickFallbackCover(deck_cards),
+          card_quantities: deck_cards.map((r) => ({
+            card_id: r.card_id,
+            quantity: r.quantity,
+          })),
         }),
       );
     },
