@@ -36,8 +36,11 @@ export function AppHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-[color-mix(in_oklab,var(--background)_88%,transparent)] backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
-        <Link href={signedIn ? "/collection" : "/login"} className="flex items-center gap-2 font-semibold tracking-tight">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
+        <Link
+          href={signedIn ? "/collection" : "/login"}
+          className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
+        >
           <span className="inline-flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
             PS
           </span>
@@ -45,7 +48,10 @@ export function AppHeader({
         </Link>
 
         {signedIn ? (
-          <nav className="flex items-center gap-1">
+          <nav
+            className="flex min-w-0 flex-1 items-center justify-center gap-0.5 sm:justify-start sm:gap-1"
+            aria-label="Main"
+          >
             {links.map(({ href, label, icon: Icon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return (
@@ -53,30 +59,30 @@ export function AppHeader({
                   key={href}
                   href={href}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors sm:px-3",
+                    "inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:px-3 sm:text-sm",
                     active
                       ? "bg-secondary text-foreground"
                       : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
                   )}
                 >
-                  <Icon className="size-3.5" />
-                  <span className="hidden sm:inline">{label}</span>
+                  <Icon className="hidden size-3.5 sm:inline" aria-hidden />
+                  <span className="truncate">{label}</span>
                 </Link>
               );
             })}
           </nav>
         ) : null}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {email ? (
             <span className="hidden text-xs text-muted-foreground md:inline">
               {email}
             </span>
           ) : null}
           {signedIn ? (
-            <Button variant="ghost" size="sm" onClick={signOut}>
-              <LogOut className="size-3.5" />
-              <span className="hidden sm:inline">Sign out</span>
+            <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={signOut}>
+              <LogOut className="hidden size-3.5 sm:inline" aria-hidden />
+              <span>Sign out</span>
             </Button>
           ) : (
             <Button

@@ -71,6 +71,90 @@ function formatDate(iso: string) {
   });
 }
 
+const VISIBILITY_PILLS: { id: BinderVisibility | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "private", label: "Private" },
+  { id: "unlisted", label: "Unlisted" },
+  { id: "public", label: "Public" },
+];
+
+function VisibilityPillToggle({
+  value,
+  onChange,
+  className,
+}: {
+  value: BinderVisibility | "all";
+  onChange: (value: BinderVisibility | "all") => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex max-w-full rounded-lg border bg-background p-0.5 text-xs",
+        className,
+      )}
+    >
+      {VISIBILITY_PILLS.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => onChange(opt.id)}
+          className={cn(
+            "shrink-0 rounded-md px-2 py-1.5 font-medium transition-colors sm:px-2.5",
+            value === opt.id
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BinderListViewToggle({
+  value,
+  onChange,
+  className,
+}: {
+  value: "grid" | "list";
+  onChange: (value: "grid" | "list") => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex shrink-0 rounded-lg border bg-background p-0.5",
+        className,
+      )}
+    >
+      {(
+        [
+          ["grid", "Grid view", LayoutGrid],
+          ["list", "List view", List],
+        ] as const
+      ).map(([mode, label, Icon]) => (
+        <button
+          key={mode}
+          type="button"
+          className={cn(
+            "rounded-md p-1.5 transition-colors",
+            value === mode
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => onChange(mode)}
+          aria-label={label}
+          aria-pressed={value === mode}
+        >
+          <Icon className="size-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BindersDashboard() {
   const { data: binders, isLoading, error } = useBinders();
   const remove = useDeleteBinder();
@@ -100,97 +184,131 @@ export function BindersDashboard() {
 
   const hasBinders = (binders?.length ?? 0) > 0;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">My Binders</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Organize, showcase, and share your Pokémon card collections.
-          </p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="size-4" />
-          Create Binder
-        </Button>
-      </div>
+  const sortSelect = (
+    <Select
+      value={sort}
+      onValueChange={(v) => setSort((v ?? "updated") as SortKey)}
+    >
+      <SelectTrigger
+        className="h-10 w-full min-w-0 sm:h-8 sm:w-[11.25rem]"
+        aria-label="Sort binders"
+      >
+        <SelectValue>{(v: SortKey) => SORT_LABELS[v]}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {(Object.keys(SORT_LABELS) as SortKey[]).map((id) => (
+          <SelectItem key={id} value={id}>
+            {SORT_LABELS[id]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
-      {hasBinders ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-            <Input
-              className="pl-8"
-              placeholder="Search binders…"
-              value={q}
-              onValueChange={setQ}
-            />
+  const visibilitySelect = (
+    <Select
+      value={visibility}
+      onValueChange={(v) =>
+        setVisibility((v ?? "all") as BinderVisibility | "all")
+      }
+    >
+      <SelectTrigger className="w-[10.5rem]" aria-label="Visibility">
+        <SelectValue>
+          {(v: BinderVisibility | "all") => VISIBILITY_FILTER_LABELS[v]}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {(Object.keys(VISIBILITY_FILTER_LABELS) as (BinderVisibility | "all")[]).map(
+          (id) => (
+            <SelectItem key={id} value={id}>
+              {VISIBILITY_FILTER_LABELS[id]}
+            </SelectItem>
+          ),
+        )}
+      </SelectContent>
+    </Select>
+  );
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <header className="-mx-4 border-b bg-card sm:mx-0 sm:border-0 sm:bg-transparent">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 sm:items-end sm:px-0 sm:py-0">
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold tracking-tight sm:text-2xl">
+              Binders
+            </h1>
+            <p className="mt-0.5 text-xs text-muted-foreground sm:mt-1 sm:text-sm">
+              Organize, showcase, and share your Pokémon collections.
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={visibility}
-              onValueChange={(v) =>
-                setVisibility((v ?? "all") as BinderVisibility | "all")
-              }
-            >
-              <SelectTrigger className="w-[150px]">
-                <SelectValue>
-                  {(v: BinderVisibility | "all") => VISIBILITY_FILTER_LABELS[v]}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(VISIBILITY_FILTER_LABELS).map(([id, label]) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={sort}
-              onValueChange={(v) => setSort((v ?? "updated") as SortKey)}
-            >
-              <SelectTrigger className="w-[170px]">
-                <SelectValue>{(v: SortKey) => SORT_LABELS[v]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(SORT_LABELS).map(([id, label]) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="flex rounded-md border p-0.5">
-              <button
-                type="button"
-                className={cn(
-                  "rounded p-1.5",
-                  view === "grid" ? "bg-secondary" : "text-muted-foreground",
-                )}
-                onClick={() => setView("grid")}
-                aria-label="Grid view"
-              >
-                <LayoutGrid className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  "rounded p-1.5",
-                  view === "list" ? "bg-secondary" : "text-muted-foreground",
-                )}
-                onClick={() => setView("list")}
-                aria-label="List view"
-              >
-                <List className="size-3.5" />
-              </button>
-            </div>
-          </div>
+          <Button
+            onClick={() => setCreateOpen(true)}
+            className="hidden shrink-0 sm:inline-flex"
+          >
+            <Plus className="size-4" />
+            Create binder
+          </Button>
         </div>
+
+        {hasBinders ? (
+          <>
+            <div className="border-t px-4 py-2 sm:hidden">
+              <div className="relative min-w-0">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-10 rounded-xl pl-9"
+                  placeholder="Search binders…"
+                  value={q}
+                  onValueChange={setQ}
+                  aria-label="Search binders"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 border-t px-4 py-2 sm:hidden">
+              <div className="min-w-0 flex-1">{sortSelect}</div>
+              <BinderListViewToggle value={view} onChange={setView} />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t px-4 py-2 sm:hidden">
+              <div className="min-w-0 overflow-x-auto">
+                <VisibilityPillToggle value={visibility} onChange={setVisibility} />
+              </div>
+            </div>
+
+            <div className="hidden items-center gap-2 py-4 sm:flex">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+                <Input
+                  className="pl-8"
+                  placeholder="Search binders…"
+                  value={q}
+                  onValueChange={setQ}
+                  aria-label="Search binders"
+                />
+              </div>
+              {visibilitySelect}
+              {sortSelect}
+              <BinderListViewToggle value={view} onChange={setView} />
+            </div>
+          </>
+        ) : null}
+      </header>
+
+      {!createOpen ? (
+        <Button
+          type="button"
+          size="icon-lg"
+          className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-14 rounded-full shadow-lg sm:hidden"
+          aria-label="Create binder"
+          onClick={() => setCreateOpen(true)}
+        >
+          <Plus className="size-6" />
+        </Button>
       ) : null}
 
       {isLoading ? (
-        <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+        <div className="flex items-center justify-center gap-2 py-20 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           Loading binders…
         </div>
@@ -209,7 +327,7 @@ export function BindersDashboard() {
           </p>
         </div>
       ) : view === "grid" ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 [&>*]:min-w-0">
           {filtered.map((binder) => (
             <BinderGridCard
               key={binder.id}
@@ -306,16 +424,31 @@ function BinderActions({
   );
 }
 
-function BinderStats({ binder }: { binder: BinderSummary }) {
+function BinderStats({
+  binder,
+  className,
+}: {
+  binder: BinderSummary;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center gap-3 text-xs text-muted-foreground">
-      <span className="inline-flex items-center gap-1">
-        <Layers className="size-3.5" />
-        {binder.card_count} {binder.card_count === 1 ? "card" : "cards"}
+    <div
+      className={cn(
+        "flex flex-col gap-0.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-3",
+        className,
+      )}
+    >
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <Layers className="size-3.5 shrink-0" />
+        <span className="tabular-nums">
+          {binder.card_count} {binder.card_count === 1 ? "card" : "cards"}
+        </span>
       </span>
-      <span className="inline-flex items-center gap-1">
-        <BookOpen className="size-3.5" />
-        {binder.page_count} {binder.page_count === 1 ? "page" : "pages"}
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <BookOpen className="size-3.5 shrink-0" />
+        <span className="tabular-nums">
+          {binder.page_count} {binder.page_count === 1 ? "page" : "pages"}
+        </span>
       </span>
     </div>
   );
@@ -329,37 +462,46 @@ function BinderGridCard({
   onDelete: () => void;
 }) {
   return (
-    <div className="group flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md">
+    <div className="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md">
       <Link
         href={`/binders/${binder.id}/edit`}
-        className="relative block aspect-[4/3] overflow-hidden bg-muted"
+        className="relative block aspect-[4/3] overflow-hidden rounded-t-xl bg-muted"
       >
         <BinderCover
           src={binder.cover_image_url}
           name={binder.name}
-          className="absolute inset-0 rounded-none shadow-none ring-0 transition duration-300 group-hover:scale-[1.02]"
-          sizes="(max-width: 640px) 100vw, 320px"
+          className="absolute inset-0 rounded-none shadow-none ring-0 transition duration-300 group-hover:scale-[1.03]"
+          sizes="(max-width: 640px) 50vw, 320px"
         />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-14 bg-linear-to-b from-black/30 to-transparent" />
         <VisibilityBadge
           visibility={binder.visibility}
-          className="absolute top-2 left-2 shadow-sm"
+          className="absolute top-2 left-2 z-[2] max-w-[calc(100%-0.75rem)] shadow-sm ring-1 ring-black/10"
         />
       </Link>
-      <div className="flex flex-1 flex-col gap-2 p-3">
-        <div className="flex items-start justify-between gap-2">
-          <Link href={`/binders/${binder.id}/edit`} className="min-w-0">
-            <h3 className="truncate font-semibold">{binder.name}</h3>
-            <p className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
-              {binder.description || "No description"}
-            </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
+        <div className="flex items-start justify-between gap-1">
+          <Link href={`/binders/${binder.id}/edit`} className="min-w-0 flex-1">
+            <h3 className="truncate font-semibold leading-snug">{binder.name}</h3>
           </Link>
-          <BinderActions binder={binder} onDelete={onDelete} />
+          <div
+            className="-mt-0.5 -mr-1 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <BinderActions binder={binder} onDelete={onDelete} />
+          </div>
         </div>
-        <div className="mt-auto flex items-center justify-between gap-2">
+        {binder.description ? (
+          <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">
+            {binder.description}
+          </p>
+        ) : null}
+        <div className="mt-auto space-y-1 pt-0.5">
           <BinderStats binder={binder} />
-          <span className="text-[11px] text-muted-foreground">
-            {formatDate(binder.updated_at)}
-          </span>
+          <p className="text-[11px] leading-none text-muted-foreground">
+            Updated {formatDate(binder.updated_at)}
+          </p>
         </div>
       </div>
     </div>
