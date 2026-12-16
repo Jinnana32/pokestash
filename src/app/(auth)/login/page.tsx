@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +28,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [message, setMessage] = useState<string | null>(
     authError ? 'Sign-in failed. Try again.' : null,
@@ -112,6 +113,7 @@ export default function LoginPage() {
                 setMode('signin');
                 setStatus('idle');
                 setMessage(null);
+                setShowPassword(false);
               }}
             >
               Sign in
@@ -128,6 +130,7 @@ export default function LoginPage() {
                 setMode('signup');
                 setStatus('idle');
                 setMessage(null);
+                setShowPassword(false);
               }}
             >
               Register
@@ -149,18 +152,35 @@ export default function LoginPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete={
-                  mode === 'signup' ? 'new-password' : 'current-password'
-                }
-                required
-                minLength={6}
-                placeholder="At least 6 characters"
-                value={password}
-                onValueChange={setPassword}
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  className="pr-9"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={
+                    mode === 'signup' ? 'new-password' : 'current-password'
+                  }
+                  required
+                  minLength={6}
+                  placeholder="At least 6 characters"
+                  value={password}
+                  onValueChange={setPassword}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden />
+                  ) : (
+                    <Eye className="size-4" aria-hidden />
+                  )}
+                </button>
+              </div>
             </div>
             <Button
               type="submit"
