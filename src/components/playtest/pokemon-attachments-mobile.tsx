@@ -491,17 +491,18 @@ export function AttachmentViewer({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] flex-col overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="text-white">{title}</DialogTitle>
           <DialogDescription className="text-[#A6B0C2]">{description}</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[60dvh] grid-cols-3 gap-2 overflow-y-auto">
+        <div className="grid min-h-0 flex-1 touch-pan-y grid-cols-3 content-start gap-2 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
           {cards.map((card, index) => (
             <div key={card.instanceId} className="space-y-1">
               <PlayCardView
                 card={{ ...card, faceDown: false, attached: [], evolution: [] }}
                 hideAttachments
+                enableDrag={false}
                 className="w-full"
                 selected={selectedId === card.instanceId}
                 onSelect={() => onInspect(card)}

@@ -20,9 +20,13 @@ import { cn } from "@/lib/utils";
 export function PlayDeckSwitcher({
   currentDeckId,
   currentDeckName,
+  className,
+  align = "end",
 }: {
   currentDeckId: string;
   currentDeckName: string;
+  className?: string;
+  align?: "start" | "end";
 }) {
   const router = useRouter();
   const { data: decks, isLoading: decksLoading } = useDecks();
@@ -37,13 +41,16 @@ export function PlayDeckSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Switch deck"
-        className="ml-auto inline-flex h-7 max-w-[16rem] items-center gap-1.5 rounded-[min(var(--radius-md),12px)] border border-white/20 bg-transparent px-2.5 text-[0.8rem] text-[#E8EDF7] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#00E5FF]/50 data-popup-open:bg-white/10"
+        className={cn(
+          "ml-auto inline-flex h-7 w-fit max-w-[16rem] items-center gap-1.5 rounded-[min(var(--radius-md),12px)] border border-white/20 bg-transparent px-2.5 text-[0.8rem] text-[#E8EDF7] outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#00E5FF]/50 data-popup-open:bg-white/10",
+          className,
+        )}
       >
-        <span className="truncate">{currentDeckName}</span>
+        <span className="min-w-0 truncate">{currentDeckName}</span>
         <ChevronDown className="size-3.5 shrink-0 text-[#A6B0C2]" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
+        align={align}
         className="z-[80] max-h-[min(24rem,var(--available-height))] w-64 min-w-56 border-0 bg-[#0B1220] p-1 text-white ring-1 ring-[#FF275E]/30"
       >
         <DropdownMenuGroup>

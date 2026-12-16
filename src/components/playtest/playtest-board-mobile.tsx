@@ -23,7 +23,6 @@ import {
   CardFace,
   EmptySlotMark,
   HOLD_TO_DRAG_MS,
-  NightJokerBrand,
   PlayCardView,
   ZoneSlot,
 } from "@/components/playtest/playmat-ui-mobile";
@@ -43,6 +42,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -270,6 +270,18 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
     setSelectedId(null);
     setPending(null);
     setViewer(null);
+    setShowPrizes(false);
+    setPrizeModalOpen(false);
+    setHandDiscardRemaining(null);
+    setCoinFlipOpen(false);
+    setGuideOpen(false);
+  }
+
+  function resetPlay() {
+    if (!state) return;
+    apply(resetGame(state));
+    setSelectedId(null);
+    setPending(null);
     setShowPrizes(false);
     setPrizeModalOpen(false);
     setHandDiscardRemaining(null);
@@ -765,93 +777,90 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#080D18] text-white">
-        <div className="flex shrink-0 flex-col gap-2 bg-[#080D18] px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5">
-          <div className="flex items-center gap-2">
-            <NightJokerBrand compact />
-            <div className="ml-auto flex items-center gap-1.5">
-              <Link
-                href={`/decks/${deck.id}`}
-                aria-label="Back to deck"
-                className="inline-flex size-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
-              >
-                <Home className="size-3.5" />
-              </Link>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label="More actions"
-                  className="inline-flex size-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
+        <div className="flex shrink-0 items-center gap-3 bg-[#080D18] px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5">
+          <PlayDeckSwitcher
+            currentDeckId={deck.id}
+            currentDeckName={deck.name}
+            align="start"
+            className="ml-0 min-w-0"
+          />
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <Link
+            href={`/decks/${deck.id}`}
+            aria-label="Back to deck"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
+          >
+            <Home className="size-3.5" />
+          </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label="More actions"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="z-[80] min-w-44 border-0 bg-[#0B1220] text-white ring-1 ring-[#FF275E]/30"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={startFresh}
                 >
-                  <MoreHorizontal className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="z-[80] border-0 bg-[#0B1220] text-white ring-1 ring-[#FF275E]/30"
+                  New Hand
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={() => apply(draw(state, 1))}
                 >
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      className="text-white focus:bg-white/10 focus:text-white"
-                      onClick={() => setGuideOpen(true)}
-                    >
-                      Guide
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="text-white focus:bg-white/10 focus:text-white"
-                      onClick={runCoinFlip}
-                    >
-                      Flip Coin
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-          <div className="flex justify-center [&_[aria-label='Switch_deck']]:ml-0 [&_[aria-label='Switch_deck']]:max-w-full">
-            <PlayDeckSwitcher currentDeckId={deck.id} currentDeckName={deck.name} />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            <Button size="sm" className="h-8 rounded-full bg-[#FF275E] px-3 text-white hover:bg-[#FF275E]/85" onClick={startFresh}>
-              New Hand
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
-              onClick={() => apply(draw(state, 1))}
-            >
-              Draw
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
-              onClick={() => apply(shuffleDeck(state))}
-            >
-              Shuffle
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
-              onClick={() => {
-                apply(resetGame(state));
-                setSelectedId(null);
-                setPending(null);
-                setShowPrizes(false);
-                setPrizeModalOpen(false);
-                setHandDiscardRemaining(null);
-                setCoinFlipOpen(false);
-                setGuideOpen(false);
-              }}
-            >
-              Reset
-            </Button>
-            {state.coin ? <span className="shrink-0 text-[11px] font-medium capitalize text-[#A6B0C2]">{state.coin}</span> : null}
-            {state.mulligans > 0 ? (
-              <span className="shrink-0 text-[11px] font-medium text-[#A6B0C2]">
-                {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
-              </span>
-            ) : null}
+                  Draw
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={() => apply(shuffleDeck(state))}
+                >
+                  Shuffle
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={resetPlay}
+                >
+                  Reset
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator className="bg-white/10" />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={() => setGuideOpen(true)}
+                >
+                  Guide
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-white focus:bg-white/10 focus:text-white"
+                  onClick={runCoinFlip}
+                >
+                  Flip Coin
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {state.coin || state.mulligans > 0 ? (
+                <>
+                  <DropdownMenuSeparator className="bg-white/10" />
+                  {state.coin ? (
+                    <DropdownMenuLabel className="capitalize text-[#A6B0C2]">
+                      Last coin: {state.coin}
+                    </DropdownMenuLabel>
+                  ) : null}
+                  {state.mulligans > 0 ? (
+                    <DropdownMenuLabel className="text-[#A6B0C2]">
+                      {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
+                    </DropdownMenuLabel>
+                  ) : null}
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
           </div>
         </div>
 
@@ -877,8 +886,8 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
           <div className="pointer-events-none absolute inset-0 bg-[#080D18]/18" />
 
           <div className="relative z-10 flex h-full min-h-0 flex-col px-1.5 pt-1 pb-0.5">
-            <div className="mt-3 grid min-h-0 w-full flex-1 grid-cols-[minmax(72px,22%)_minmax(0,1fr)_minmax(72px,22%)] grid-rows-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-2 px-0.5">
-              <div className="flex justify-center">
+            <div className="mt-1 grid min-h-0 w-full flex-1 grid-cols-[minmax(68px,20%)_minmax(0,1fr)_minmax(68px,20%)] grid-rows-[auto_minmax(0,1fr)] items-start gap-x-1.5 gap-y-3 px-0.5">
+              <div className="flex justify-center pt-1">
                 <ZoneSlot
                   id="stadium"
                   bare
@@ -901,11 +910,11 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
                 </ZoneSlot>
               </div>
 
-              <div className="flex justify-center">
+              <div className="flex justify-center pb-5 pt-1">
                 <ZoneSlot
                   id="active"
                   accent="magenta"
-                  className="aspect-[5/7] w-full max-w-[118px] overflow-visible rounded-[14px] bg-[#080D18]/16 p-0"
+                  className="aspect-[5/7] w-full max-w-[100px] overflow-visible rounded-[14px] bg-[#080D18]/16 p-0"
                   onMenu={(event) => zoneMenu(event, "Active", "active")}
                 >
                   {active ? (
@@ -983,7 +992,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
               <ZoneSlot
                 id="table"
                 bare
-                className="min-h-[96px] h-full w-full self-stretch"
+                className="min-h-[110px] h-full w-full self-stretch"
                 onMenu={(event) => zoneMenu(event, "Play Area", "table")}
               >
                 {tableCards.length === 0 ? (
@@ -991,7 +1000,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
                     Play Area
                   </p>
                 ) : null}
-                <div className="flex h-full min-h-[96px] w-full items-center justify-center gap-1.5 overflow-x-auto px-1">
+                <div className="flex h-full min-h-[110px] w-full items-center justify-center gap-1.5 overflow-x-auto px-1">
                   {tableCards.map((card) => (
                     <PlayCardView
                       key={card.instanceId}
@@ -1237,7 +1246,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
       <AttachmentViewer
         open={!!viewer && (viewer.kind === "evolution" || viewer.kind === "energy" || viewer.kind === "tools")}
         title={viewer?.title ?? "Attachments"}
-        description="Tap a card for actions. Hold to drag it."
+        description="Tap a card for actions."
         cards={viewerCards}
         selectedId={selectedId}
         onOpenChange={(open) => {
@@ -1250,8 +1259,8 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
       />
 
       <Dialog open={prizeModalOpen} onOpenChange={setPrizeModalOpen}>
-        <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] flex-col overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
+          <DialogHeader className="shrink-0">
             <DialogTitle className="text-white">Prizes ({prizeCount})</DialogTitle>
             <DialogDescription className="text-[#A6B0C2]">Tap a card for actions.</DialogDescription>
           </DialogHeader>
@@ -1286,6 +1295,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
                   key={card.instanceId}
                   card={prize}
                   hideAttachments
+                  enableDrag={false}
                   className="w-full"
                   selected={selectedId === card.instanceId}
                   onSelect={() => tapCard(prize, "prizes")}
@@ -1301,12 +1311,12 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
         open={!!viewer && viewer.kind !== "evolution" && viewer.kind !== "energy" && viewer.kind !== "tools"}
         onOpenChange={(open) => !open && setViewer(null)}
       >
-        <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] flex-col overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
+          <DialogHeader className="shrink-0">
             <DialogTitle className="text-white">{viewer?.title ?? "Cards"}</DialogTitle>
-            <DialogDescription className="text-[#A6B0C2]">Tap a card for actions. Hold to drag it.</DialogDescription>
+            <DialogDescription className="text-[#A6B0C2]">Tap a card for actions.</DialogDescription>
           </DialogHeader>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             <Button
               size="sm"
               variant={sortedViewer ? "outline" : "default"}
@@ -1324,12 +1334,13 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
               Sorted
             </Button>
           </div>
-          <div className="grid max-h-[60dvh] grid-cols-3 gap-2 overflow-y-auto">
+          <div className="grid min-h-0 flex-1 touch-pan-y grid-cols-3 content-start gap-2 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
             {viewerCards.map((card) => (
               <PlayCardView
                 key={card.instanceId}
                 card={{ ...card, faceDown: false }}
                 hideAttachments
+                enableDrag={false}
                 className="w-full"
                 selected={selectedId === card.instanceId}
                 onSelect={() => tapCard({ ...card, faceDown: false })}

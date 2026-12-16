@@ -264,6 +264,7 @@ export function PlayCardView({
   className,
   droppable,
   hideAttachments,
+  enableDrag = true,
 }: {
   card: PlayCard;
   selected: boolean;
@@ -274,9 +275,11 @@ export function PlayCardView({
   droppable?: boolean;
   hoverGrow?: boolean;
   hideAttachments?: boolean;
+  enableDrag?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: card.instanceId,
+    disabled: !enableDrag,
   });
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `card:${card.instanceId}`,
@@ -293,13 +296,14 @@ export function PlayCardView({
   return (
     <button
       ref={(node) => {
-        setNodeRef(node);
+        setNodeRef(enableDrag ? node : null);
         if (droppable) setDropRef(node);
       }}
       type="button"
       style={style}
       className={cn(
-        "relative shrink-0 touch-none select-none transition-transform",
+        "relative shrink-0 select-none transition-transform",
+        enableDrag ? "touch-none" : "touch-pan-y",
         isDragging && "opacity-40",
         selected && "rounded-[8px] ring-2 ring-[#FF275E]",
         isOver && "rounded-[8px] ring-2 ring-[#00E5FF]",
@@ -327,13 +331,13 @@ export function PlayCardView({
           : undefined
       }
       onContextMenu={onMenu}
-      {...listeners}
-      {...attributes}
+      {...(enableDrag ? listeners : {})}
+      {...(enableDrag ? attributes : {})}
       onPointerDown={(event) => {
-        event.stopPropagation();
+        if (enableDrag) event.stopPropagation();
         draggedRef.current = false;
         tapRef.current = { x: event.clientX, y: event.clientY, at: Date.now(), moved: false };
-        listeners?.onPointerDown?.(event);
+        if (enableDrag) listeners?.onPointerDown?.(event);
       }}
       onPointerMove={(event) => {
         const tap = tapRef.current;
