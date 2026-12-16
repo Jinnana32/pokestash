@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CardOcr } from "../services/cardOCR";
+import type { QuantityRead } from "../services/quantityExtractor";
 import type {
   CardCandidate,
   DetectedLayout,
@@ -53,10 +54,11 @@ const INITIAL: SingleCardRecognition = {
   error: null,
 };
 
-const COLLECTION_QUANTITY = {
-  quantity: 1 as const,
-  confidence: 1,
+const COLLECTION_QUANTITY: QuantityRead = {
+  quantity: 1,
+  confidence: 100,
   raw: "1",
+  source: null,
   problem: null,
 };
 
