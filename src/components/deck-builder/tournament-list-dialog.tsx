@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Loader2,
   Search,
   Trophy,
+  UserRound,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -25,11 +27,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useOwnedQuantityMap } from "@/hooks/use-collection";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
   useArchetypeResults,
   useArchetypes,
   useCreateDeckFromList,
   useDecklist,
+  usePlayerResults,
+  usePlayers,
   useTournamentStandings,
   useTournaments,
 } from "@/hooks/use-meta";
@@ -37,6 +42,7 @@ import type {
   ArchetypeSummary,
   LimitlessArchetype,
   LimitlessCardEntry,
+  LimitlessPlayerSummary,
   LimitlessTournament,
 } from "@/lib/limitless/client";
 import { candidateCardIds } from "@/lib/limitless/set-codes";
@@ -44,8 +50,89 @@ import type { DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const LIMITLESS = "https://limitlesstcg.com";
+const RESULTS_PAGE_SIZE = 10;
 
-type Tab = "pokemon" | "events";
+function scrollOverflowParentToTop(node: HTMLElement | null) {
+  let current = node?.parentElement ?? null;
+  while (current) {
+    const overflowY = getComputedStyle(current).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") {
+      current.scrollTo({ top: 0 });
+      return;
+    }
+    current = current.parentElement;
+  }
+}
+
+function PaginatedList<T>({
+  items,
+  resetKey,
+  getKey,
+  renderItem,
+}: {
+  items: T[];
+  resetKey: string;
+  getKey: (item: T) => string;
+  renderItem: (item: T) => React.ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [pageState, setPageState] = useState({ key: resetKey, page: 0 });
+  const page = pageState.key === resetKey ? pageState.page : 0;
+  const pageCount = Math.max(1, Math.ceil(items.length / RESULTS_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const start = safePage * RESULTS_PAGE_SIZE;
+  const visible = items.slice(start, start + RESULTS_PAGE_SIZE);
+
+  function goTo(nextPage: number) {
+    setPageState({ key: resetKey, page: nextPage });
+    scrollOverflowParentToTop(rootRef.current);
+  }
+
+  if (!items.length) return null;
+
+  return (
+    <div ref={rootRef}>
+      <p className="mb-2 text-xs text-muted-foreground">
+        {items.length.toLocaleString()} list{items.length === 1 ? "" : "s"}
+        {pageCount > 1
+          ? ` · ${start + 1}–${Math.min(start + RESULTS_PAGE_SIZE, items.length)}`
+          : ""}
+      </p>
+      <div className="space-y-1.5">
+        {visible.map((item) => (
+          <div key={getKey(item)}>{renderItem(item)}</div>
+        ))}
+      </div>
+      {pageCount > 1 ? (
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={safePage === 0}
+            onClick={() => goTo(safePage - 1)}
+          >
+            <ChevronLeft className="size-3.5" />
+            Previous
+          </Button>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Page {safePage + 1} of {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={safePage >= pageCount - 1}
+            onClick={() => goTo(safePage + 1)}
+          >
+            Next
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type Tab = "pokemon" | "events" | "players";
 
 type SelectedList = {
   listId: string;
@@ -240,7 +327,7 @@ function ArchetypeBrowser({
       <div>
         <BackRow
           onBack={() => setArchetype(null)}
-          href={`${LIMITLESS}/decks/${archetype.id}`}
+          href={`${LIMITLESS}/decks/${archetype.id}/results`}
           label={
             <span className="flex items-center gap-2">
               <PokemonIcons icons={archetype.icons} size={24} />
@@ -254,10 +341,12 @@ function ArchetypeBrowser({
           empty={rows.length === 0}
           emptyText="No recent official results for this deck."
         />
-        <div className="space-y-1.5">
-          {rows.map((row) => (
+        <PaginatedList
+          items={rows}
+          resetKey={`${format}-${archetype.id}`}
+          getKey={(row) => `${row.tournament.id}-${row.listId}-${row.player}-${row.placing}`}
+          renderItem={(row) => (
             <ListRow
-              key={row.listId}
               active={selected?.listId === row.listId}
               placing={row.placing}
               onClick={() =>
@@ -272,8 +361,8 @@ function ArchetypeBrowser({
               title={row.player}
               subtitle={`${row.tournament.name} · ${formatDate(row.tournament.date)}`}
             />
-          ))}
-        </div>
+          )}
+        />
       </div>
     );
   }
@@ -289,6 +378,11 @@ function ArchetypeBrowser({
           onValueChange={setQuery}
         />
       </div>
+      {format === "standard" ? (
+        <p className="mb-2 text-xs text-muted-foreground">
+          Latest official Standard results from the past month.
+        </p>
+      ) : null}
       <StatusBlock
         loading={archetypes.isLoading}
         error={archetypes.error}
@@ -351,10 +445,12 @@ function EventBrowser({
           empty={rows.length === 0}
           emptyText="No decklists published for this event yet."
         />
-        <div className="space-y-1.5">
-          {rows.map((row) => (
+        <PaginatedList
+          items={rows}
+          resetKey={tournament.id}
+          getKey={(row) => `${row.placing}-${row.listId}-${row.player}`}
+          renderItem={(row) => (
             <ListRow
-              key={row.listId}
               active={selected?.listId === row.listId}
               placing={row.placing}
               onClick={() =>
@@ -369,8 +465,8 @@ function EventBrowser({
               title={<ArchetypeLabel deck={row.deck} />}
               subtitle={row.player}
             />
-          ))}
-        </div>
+          )}
+        />
       </div>
     );
   }
@@ -409,6 +505,128 @@ function EventBrowser({
             <ChevronRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5" />
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function PlayerBrowser({
+  format,
+  selected,
+  onSelect,
+}: {
+  format: DeckFormat;
+  selected: SelectedList | null;
+  onSelect: (list: SelectedList) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [player, setPlayer] = useState<LimitlessPlayerSummary | null>(null);
+  const debouncedQuery = useDebouncedValue(query, 300);
+  const players = usePlayers(format, player ? "" : debouncedQuery);
+  const results = usePlayerResults(format, player?.id ?? null);
+
+  if (player) {
+    const rows = results.data?.results ?? [];
+    const name = results.data?.player.name ?? player.name;
+    return (
+      <div>
+        <BackRow
+          onBack={() => setPlayer(null)}
+          href={`${LIMITLESS}/players/${player.id}/results`}
+          label={name}
+        />
+        <StatusBlock
+          loading={results.isLoading}
+          error={results.error}
+          empty={rows.length === 0}
+          emptyText={`No published ${format} lists for this player.`}
+        />
+        <PaginatedList
+          items={rows}
+          resetKey={`${format}-${player.id}`}
+          getKey={(row) => `${row.tournament.id}-${row.listId}`}
+          renderItem={(row) => (
+            <ListRow
+              active={selected?.listId === row.listId && selected.event.id === row.tournament.id}
+              placing={row.placing}
+              onClick={() =>
+                onSelect({
+                  listId: row.listId,
+                  player: name,
+                  placing: row.placing,
+                  deck: row.deck,
+                  event: row.tournament,
+                })
+              }
+              title={<ArchetypeLabel deck={row.deck} />}
+              subtitle={`${row.tournament.name} · ${formatDate(row.tournament.date)}`}
+            />
+          )}
+        />
+      </div>
+    );
+  }
+
+  const searching = query.trim() !== debouncedQuery.trim();
+  const rows = players.data ?? [];
+  const needle = debouncedQuery.trim();
+
+  return (
+    <div>
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+        <Input
+          className="pl-8"
+          placeholder="Search a player, e.g. Tord Reklev…"
+          value={query}
+          onValueChange={setQuery}
+        />
+      </div>
+      <StatusBlock
+        loading={searching || players.isLoading}
+        error={players.error}
+        empty={!searching && !players.isLoading && rows.length === 0}
+        emptyText={
+          needle
+            ? "No players match that name."
+            : format === "expanded"
+              ? "Search for a player. Official Expanded rankings aren't published."
+              : "No ranked players found."
+        }
+      />
+      <div className="space-y-1.5">
+        {!searching && !players.isLoading
+          ? rows.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => setPlayer(row)}
+                className="group flex w-full items-center gap-3 rounded-lg border bg-background px-3 py-2 text-left transition hover:border-primary/50"
+              >
+                {row.rank != null ? (
+                  <span className="w-5 shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+                    {row.rank}
+                  </span>
+                ) : (
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <UserRound className="size-4" />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{row.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[
+                      row.country,
+                      row.points != null ? `${row.points.toLocaleString()} pts` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Official player"}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5" />
+              </button>
+            ))
+          : null}
       </div>
     </div>
   );
@@ -538,6 +756,7 @@ function ListPreview({
                   <ul className="divide-y rounded-lg border bg-background">
                     {entries.map((entry) => {
                       const have = ownedFor(entry);
+                      const short = have < entry.count;
                       return (
                         <li
                           key={`${entry.set}-${entry.number}-${entry.name}`}
@@ -545,6 +764,23 @@ function ListPreview({
                         >
                           <span className="w-5 shrink-0 text-right font-semibold tabular-nums">
                             {entry.count}
+                          </span>
+                          <span
+                            className={cn(
+                              "relative h-10 w-7 shrink-0 overflow-hidden rounded-sm bg-muted",
+                              short && "opacity-55 grayscale",
+                            )}
+                          >
+                            {entry.image ? (
+                              <Image
+                                src={entry.image}
+                                alt=""
+                                fill
+                                sizes="28px"
+                                className="object-cover"
+                                unoptimized
+                              />
+                            ) : null}
                           </span>
                           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                           <span className="shrink-0 text-[11px] text-muted-foreground">
@@ -618,11 +854,12 @@ export function TournamentListPanel({
         >
           <section className={cn("flex min-h-0 flex-col", selected && "hidden md:flex")}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg bg-muted p-0.5">
+              <div className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
                 {(
                   [
                     ["pokemon", "By Pokémon"],
                     ["events", "Official events"],
+                    ["players", "By player"],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -674,9 +911,16 @@ export function TournamentListPanel({
                   selected={selected}
                   onSelect={setSelected}
                 />
-              ) : (
+              ) : tab === "events" ? (
                 <EventBrowser
                   key={`events-${format}`}
+                  format={format}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              ) : (
+                <PlayerBrowser
+                  key={`players-${format}`}
                   format={format}
                   selected={selected}
                   onSelect={setSelected}

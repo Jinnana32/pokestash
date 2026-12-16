@@ -13,6 +13,8 @@ export type LimitlessCardEntry = {
   set: string;
   number: string;
   name: string;
+  /** Limitless XS thumbnail, when the source list includes one. */
+  image?: string | null;
 };
 
 export type LimitlessDecklist = {
@@ -56,6 +58,26 @@ export type ArchetypeResult = {
   player: string;
   listId: string;
   tournament: Pick<LimitlessTournament, "id" | "name" | "date">;
+};
+
+export type LimitlessPlayerSummary = {
+  id: string;
+  name: string;
+  country: string | null;
+  rank: number | null;
+  points: number | null;
+};
+
+export type LimitlessPlayerResult = {
+  placing: number | null;
+  listId: string;
+  deck: LimitlessArchetype | null;
+  tournament: Pick<LimitlessTournament, "id" | "name" | "date">;
+};
+
+export type LimitlessPlayerResults = {
+  player: { id: string; name: string };
+  results: LimitlessPlayerResult[];
 };
 
 export type OfficialDecklist = {
@@ -138,12 +160,46 @@ const MONTHS = [
   "december",
 ];
 
+const MONTH_ABBR = MONTHS.map((month) => month.slice(0, 3));
+
+function isoFromParts(day: string, month: number, year: string) {
+  const fullYear = year.length === 2 ? `20${year}` : year;
+  return `${fullYear}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
 /** "3rd December 2026" -> "2026-12-03", without timezone shifts. */
 function toIsoDate(text: string) {
   const m = text.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})/i);
   const month = m ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : 0;
   if (!m || !month) return text;
-  return `${m[3]}-${String(month).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return isoFromParts(m[1], month, m[3]);
+}
+
+/** "28 Nov 26" -> "2026-11-28". */
+function toIsoDateFromShort(text: string) {
+  const m = text.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{2}|\d{4})$/);
+  const month = m ? MONTH_ABBR.indexOf(m[2].toLowerCase()) + 1 : 0;
+  if (!m || !month) return toIsoDate(text);
+  return isoFromParts(m[1], month, m[3]);
+}
+
+function parsePlayerName(html: string, fallback: string) {
+  const title = stripTags(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "");
+  const name = title
+    .replace(/\s+–\s+Limitless$/, "")
+    .replace(/\s+-\s+(Player Profile|Tournament History)$/, "")
+    .trim();
+  return name || fallback;
+}
+
+function parsePlayerDeck(row: string): LimitlessArchetype | null {
+  const deckId = row.match(/href="\/decks\/(\d+)/)?.[1];
+  if (!deckId) return null;
+  return {
+    id: deckId,
+    name: attr(row, "data-tooltip") ?? "Unknown deck",
+    icons: pokemonIcons(row),
+  };
 }
 
 function expectRows<T>(items: T[], what: string) {
@@ -199,10 +255,8 @@ export async function getStandings(tournamentId: string): Promise<LimitlessStand
   );
 }
 
-/** Official deck rankings (points and share across recent majors). */
-export async function getArchetypes(format: DeckFormat): Promise<ArchetypeSummary[]> {
-  const html = await fetchPage(`/decks?format=${format}`, LISTING_REVALIDATE);
-  const archetypes = rows(html).flatMap((row) => {
+function parseArchetypes(html: string): ArchetypeSummary[] {
+  return rows(html).flatMap((row) => {
     const link = row.match(/<a href="\/decks\/(\d+)">([\s\S]*?)<\/a>/);
     if (!link) return [];
     const td = cells(row);
@@ -217,28 +271,55 @@ export async function getArchetypes(format: DeckFormat): Promise<ArchetypeSummar
       },
     ];
   });
-  return expectRows(archetypes, "deck rankings");
 }
 
-/** Recent official placings for one archetype, grouped by event on the page. */
-export async function getArchetypeResults(
-  format: DeckFormat,
-  archetypeId: string,
-): Promise<ArchetypeResult[]> {
-  if (!/^\d+$/.test(archetypeId)) return [];
-  const html = await fetchPage(`/decks/${archetypeId}`, LISTING_REVALIDATE);
+function decksRankingPath(format: DeckFormat, time?: string) {
+  const params = new URLSearchParams({ format });
+  if (time) params.set("time", time);
+  return `/decks?${params}`;
+}
+
+/**
+ * Official deck rankings for the current trend.
+ * Limitless `format=standard` without a time window ranks all-time Standard,
+ * which still surfaces rotated decks such as Lugia and Charizard ex.
+ */
+export async function getArchetypes(format: DeckFormat): Promise<ArchetypeSummary[]> {
+  const windows =
+    format === "standard" ? ["1months", "3months"] : ["1months", "3months", "12months", undefined];
+  for (const time of windows) {
+    const html = await fetchPage(decksRankingPath(format, time), LISTING_REVALIDATE);
+    const archetypes = parseArchetypes(html);
+    if (archetypes.length) return archetypes;
+  }
+  throw new LimitlessParseError("Couldn't read deck rankings from Limitless");
+}
+
+function parseArchetypeResults(html: string, format: DeckFormat): ArchetypeResult[] {
   const results: ArchetypeResult[] = [];
   let tournament: ArchetypeResult["tournament"] | null = null;
+  let masters = true;
 
   for (const row of rows(html)) {
-    const heading = row.match(/sub-heading[\s\S]*?href="\/tournaments\/(\d+)">([\s\S]*?)<\/a>/);
+    const heading = row.match(
+      /sub-heading[\s\S]*?href="\/tournaments\/(\d+)(?:\/(SR|JR))?">([\s\S]*?)<\/a>/,
+    );
     if (heading) {
-      const [datePart, ...nameParts] = stripTags(heading[2]).split(" - ");
-      tournament = { id: heading[1], name: nameParts.join(" - ") || datePart, date: toIsoDate(datePart) };
+      masters = !heading[2];
+      if (!masters) {
+        tournament = null;
+        continue;
+      }
+      const [datePart, ...nameParts] = stripTags(heading[3]).split(" - ");
+      tournament = {
+        id: heading[1],
+        name: nameParts.join(" - ") || datePart,
+        date: toIsoDate(datePart),
+      };
       continue;
     }
     const listId = row.match(/href="\/decks\/list\/(\d+)"/)?.[1];
-    if (!listId || !tournament) continue;
+    if (!listId || !tournament || !masters) continue;
     if (row.match(/class="format"[^>]*alt="([^"]+)"/)?.[1] !== format) continue;
     const td = cells(row);
     results.push({
@@ -249,6 +330,103 @@ export async function getArchetypeResults(
     });
   }
   return results;
+}
+
+function archetypeResultsPath(archetypeId: string, format: DeckFormat, time?: string) {
+  const params = new URLSearchParams({ format, division: "ma" });
+  if (time) params.set("time", time);
+  return `/decks/${archetypeId}/results?${params}`;
+}
+
+/** Official Masters placings for one archetype from the Limitless results page. */
+export async function getArchetypeResults(
+  format: DeckFormat,
+  archetypeId: string,
+): Promise<ArchetypeResult[]> {
+  if (!/^\d+$/.test(archetypeId)) return [];
+  const windows = format === "standard" ? ["1months", "3months"] : [undefined];
+  for (const time of windows) {
+    const html = await fetchPage(archetypeResultsPath(archetypeId, format, time), LISTING_REVALIDATE);
+    const results = parseArchetypeResults(html, format);
+    if (results.length) return results;
+  }
+  return [];
+}
+
+function parsePlayerSummaries(html: string, ranked: boolean): LimitlessPlayerSummary[] {
+  return rows(html).flatMap((row) => {
+    const link = row.match(/href="\/players\/(\d+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!link) return [];
+    const td = cells(row);
+    const country = row.match(/class="flag"[^>]*alt="([^"]+)"/)?.[1] ?? null;
+    return [
+      {
+        id: link[1],
+        name: stripTags(link[2]) || "Unknown player",
+        country,
+        rank: ranked ? parseInt(stripTags(td[0] ?? ""), 10) || null : null,
+        points: ranked ? parseInt(stripTags(td[4] ?? "").replace(/\D/g, ""), 10) || null : null,
+      },
+    ];
+  });
+}
+
+/** Official Championship Point rankings, or a name search across Limitless players. */
+export async function getPlayers(
+  format: DeckFormat,
+  query = "",
+): Promise<LimitlessPlayerSummary[]> {
+  const q = query.trim();
+  if (q) {
+    const html = await fetchPage(`/players?q=${encodeURIComponent(q)}`, LISTING_REVALIDATE);
+    return parsePlayerSummaries(html, false);
+  }
+  const html = await fetchPage(`/players?format=${format}`, LISTING_REVALIDATE);
+  const players = parsePlayerSummaries(html, true);
+  // Expanded rankings are often empty because official Expanded events are rare.
+  if (format === "expanded") return players;
+  return expectRows(players, "player rankings");
+}
+
+/** Published official lists for one player, newest first. */
+export async function getPlayerResults(
+  format: DeckFormat,
+  playerId: string,
+): Promise<LimitlessPlayerResults> {
+  if (!/^\d+$/.test(playerId)) {
+    return { player: { id: playerId, name: "Unknown player" }, results: [] };
+  }
+  const html = await fetchPage(
+    `/players/${playerId}/results?format=${format}`,
+    LISTING_REVALIDATE,
+  );
+  const results = rows(html)
+    .flatMap((row) => {
+      const listId = row.match(/href="\/decks\/list\/(\d+)"/)?.[1];
+      const tournamentId = row.match(/href="\/tournaments\/(\d+)"/)?.[1];
+      if (!listId || !tournamentId) return [];
+      const td = cells(row);
+      const tournamentName =
+        stripTags(row.match(/href="\/tournaments\/\d+">([\s\S]*?)<\/a>/)?.[1] ?? "") ||
+        "Tournament";
+      return [
+        {
+          placing: parsePlacing(stripTags(td[2] ?? "")),
+          listId,
+          deck: parsePlayerDeck(row),
+          tournament: {
+            id: tournamentId,
+            name: tournamentName,
+            date: toIsoDateFromShort(stripTags(td[0] ?? "")),
+          },
+        },
+      ];
+    })
+    .sort((a, b) => b.tournament.date.localeCompare(a.tournament.date));
+  return {
+    player: { id: playerId, name: parsePlayerName(html, "Unknown player") },
+    results,
+  };
 }
 
 export async function getDecklist(listId: string): Promise<OfficialDecklist> {
@@ -262,10 +440,11 @@ export async function getDecklist(listId: string): Promise<OfficialDecklist> {
     const set = attr(block, "data-set");
     const number = attr(block, "data-number");
     const name = attr(block, "data-name");
+    const image = attr(block, "data-image");
     const count = parseInt(block.match(/class="card-count">\s*(\d+)/)?.[1] ?? "", 10);
     if (!set || !number || !name || !count) continue;
     const section = type === "pokemon" || type === "trainer" || type === "energy" ? type : "trainer";
-    decklist[section].push({ count, set, number, name });
+    decklist[section].push({ count, set, number, name, image });
   }
   expectRows(blocks, "the decklist");
 

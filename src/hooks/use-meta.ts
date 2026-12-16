@@ -7,6 +7,8 @@ import type {
   ArchetypeSummary,
   LimitlessCardEntry,
   LimitlessDecklist,
+  LimitlessPlayerResults,
+  LimitlessPlayerSummary,
   LimitlessStanding,
   LimitlessTournament,
   OfficialDecklist,
@@ -24,7 +26,7 @@ async function getJson<T>(url: string): Promise<T> {
 
 export function useArchetypes(format: DeckFormat) {
   return useQuery({
-    queryKey: ["meta", "archetypes", format],
+    queryKey: ["meta", "archetypes", format, "recent"],
     queryFn: () => getJson<ArchetypeSummary[]>(`/api/meta/archetypes?format=${format}`),
     staleTime: STALE_TIME,
   });
@@ -32,7 +34,7 @@ export function useArchetypes(format: DeckFormat) {
 
 export function useArchetypeResults(format: DeckFormat, archetypeId: string | null) {
   return useQuery({
-    queryKey: ["meta", "archetypes", format, archetypeId],
+    queryKey: ["meta", "archetypes", format, archetypeId, "results"],
     queryFn: () =>
       getJson<ArchetypeResult[]>(
         `/api/meta/archetypes/${encodeURIComponent(archetypeId!)}?format=${format}`,
@@ -52,7 +54,7 @@ export function useTournaments(format: DeckFormat) {
 
 export function useTournamentStandings(tournamentId: string | null) {
   return useQuery({
-    queryKey: ["meta", "tournaments", "standings", tournamentId],
+    queryKey: ["meta", "tournaments", "standings", tournamentId, "all"],
     queryFn: () =>
       getJson<LimitlessStanding[]>(`/api/meta/tournaments/${encodeURIComponent(tournamentId!)}`),
     staleTime: STALE_TIME,
@@ -60,9 +62,33 @@ export function useTournamentStandings(tournamentId: string | null) {
   });
 }
 
+export function usePlayers(format: DeckFormat, query: string) {
+  const q = query.trim();
+  return useQuery({
+    queryKey: ["meta", "players", format, q],
+    queryFn: () =>
+      getJson<LimitlessPlayerSummary[]>(
+        `/api/meta/players?format=${format}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+      ),
+    staleTime: STALE_TIME,
+  });
+}
+
+export function usePlayerResults(format: DeckFormat, playerId: string | null) {
+  return useQuery({
+    queryKey: ["meta", "players", format, playerId, "results"],
+    queryFn: () =>
+      getJson<LimitlessPlayerResults>(
+        `/api/meta/players/${encodeURIComponent(playerId!)}?format=${format}`,
+      ),
+    staleTime: STALE_TIME,
+    enabled: !!playerId,
+  });
+}
+
 export function useDecklist(listId: string | null) {
   return useQuery({
-    queryKey: ["meta", "lists", listId],
+    queryKey: ["meta", "lists", listId, "images"],
     queryFn: () => getJson<OfficialDecklist>(`/api/meta/lists/${encodeURIComponent(listId!)}`),
     staleTime: Infinity,
     enabled: !!listId,

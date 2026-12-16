@@ -7,7 +7,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!(await isSignedIn())) return unauthorized();
   const { id } = await params;
   try {
-    return NextResponse.json({ data: (await getStandings(id)).slice(0, 128) });
+    return NextResponse.json({ data: await getStandings(id) });
   } catch (error) {
     return upstreamError(error);
   }

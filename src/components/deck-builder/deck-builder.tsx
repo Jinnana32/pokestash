@@ -12,6 +12,7 @@ import {
   List,
   Loader2,
   Minus,
+  Play,
   Plus,
   Search,
   Trophy,
@@ -24,6 +25,7 @@ import {
   AddToCollectionPopover,
   CopyPips,
 } from "@/components/deck-builder/add-to-collection-popover";
+import { CardDetailsDialog } from "@/components/deck-builder/card-details-dialog";
 import { DeckCover } from "@/components/deck-builder/deck-cover";
 import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
 import { ViewDeckDialog } from "@/components/deck-builder/view-deck-dialog";
@@ -129,6 +131,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [coverOpen, setCoverOpen] = useState(false);
   const [tournamentOpen, setTournamentOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
 
   useEffect(() => {
     if (deck?.name) setDeckName(deck.name);
@@ -358,6 +361,14 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
             <Eye className="size-3.5" />
             View
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href={`/decks/${deck.id}/play`} />}
+          >
+            <Play className="size-3.5" />
+            Play
+          </Button>
           <Button variant="outline" size="sm" onClick={copyList}>
             <ClipboardCopy className="size-3.5" />
             Export
@@ -407,6 +418,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                       owned={ownedMap?.get(row.card_id) ?? 0}
                       onInc={() => bump(row.card_id, 1, row.cards, false)}
                       onDec={() => bump(row.card_id, -1, row.cards, false)}
+                      onOpenDetails={() => setDetailsCard(row.cards)}
                       isCover={
                         !!deck.cover_image_url &&
                         [row.cards.image_large, row.cards.image_small].includes(
@@ -425,6 +437,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                   ownedMap={ownedMap ?? new Map()}
                   onInc={(row) => bump(row.card_id, 1, row.cards, false)}
                   onDec={(row) => bump(row.card_id, -1, row.cards, false)}
+                  onOpenDetails={(row) => setDetailsCard(row.cards)}
                 />
               )}
             </div>
@@ -600,6 +613,17 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         open={viewOpen}
         onOpenChange={setViewOpen}
       />
+      <CardDetailsDialog
+        key={detailsCard?.id ?? "card-details"}
+        card={detailsCard}
+        open={!!detailsCard}
+        entry="deck"
+        deckQuantities={deckQtyByCard}
+        onAddToDeck={(card) => bump(card.id, 1, card, true)}
+        onOpenChange={(open) => {
+          if (!open) setDetailsCard(null);
+        }}
+      />
     </div>
   );
 }
@@ -611,6 +635,7 @@ function DeckCardThumb({
   onInc,
   onDec,
   onSetCover,
+  onOpenDetails,
 }: {
   row: DeckCardWithCard;
   owned: number;
@@ -618,16 +643,33 @@ function DeckCardThumb({
   onInc: () => void;
   onDec: () => void;
   onSetCover: () => void;
+  onOpenDetails: () => void;
 }) {
   const short = owned < row.quantity;
-  const [addOpen, setAddOpen] = useState(false);
+  const needsCollection = owned < row.quantity + 1;
+  const collectionTarget = owned < row.quantity ? row.quantity : row.quantity + 1;
+  const plusButton = (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!needsCollection) onInc();
+      }}
+      className="flex size-6 items-center justify-center rounded-full bg-background/95 text-foreground shadow-md ring-1 ring-foreground/10"
+      aria-label={
+        needsCollection ? `Add ${row.cards.name} to collection` : `Increase ${row.cards.name}`
+      }
+    >
+      <Plus className="size-3" />
+    </button>
+  );
   return (
     <div className="group relative overflow-hidden rounded-md border bg-background shadow-sm">
       <button
         type="button"
-        className={cn("block w-full", short && "cursor-default")}
-        onClick={short ? undefined : onInc}
-        tabIndex={short ? -1 : undefined}
+        className="block w-full"
+        onClick={onOpenDetails}
+        aria-label={`View ${row.cards.name} details`}
       >
         <div
           className={cn(
@@ -672,33 +714,41 @@ function DeckCardThumb({
 
       {short ? (
         <>
-          <div
-            className={cn(
-              "absolute inset-0 flex items-center justify-center bg-background/40 p-2 transition group-hover:opacity-100 focus-within:opacity-100",
-              addOpen ? "opacity-100" : "opacity-0",
-            )}
-          >
-            <AddToCollectionPopover
-              card={row.cards}
-              deckQty={row.quantity}
-              owned={owned}
-              onOpenChange={setAddOpen}
-              trigger={
-                <Button size="sm" className="h-8 gap-1 px-2.5 text-xs shadow-md">
-                  <Plus className="size-3.5" />
-                  Add to collection
-                </Button>
+          <div className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDec();
+              }}
+              className="flex size-6 items-center justify-center rounded-full bg-background/95 text-foreground shadow-md ring-1 ring-foreground/10"
+              aria-label={
+                row.quantity === 1
+                  ? `Remove ${row.cards.name} from deck`
+                  : `Decrease ${row.cards.name}`
               }
-            />
-          </div>
-          <div
-            className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 rounded-md bg-background/90 px-2 py-1 shadow-md"
-            aria-label={`Deck runs ${row.quantity}, you own ${owned}`}
-          >
-            <span className="text-xs leading-none font-bold text-muted-foreground tabular-nums">
-              {row.quantity}
-            </span>
-            <CopyPips total={row.quantity} owned={owned} className="max-w-16" />
+            >
+              <Minus className="size-3" />
+            </button>
+            <div
+              className="flex flex-col items-center gap-1 rounded-md bg-background/90 px-2 py-1 shadow-md"
+              aria-label={`Deck runs ${row.quantity}, you own ${owned}`}
+            >
+              <span className="text-xs leading-none font-bold text-muted-foreground tabular-nums">
+                {row.quantity}
+              </span>
+              <CopyPips total={row.quantity} owned={owned} className="max-w-16" />
+            </div>
+            {needsCollection ? (
+              <AddToCollectionPopover
+                card={row.cards}
+                deckQty={collectionTarget}
+                owned={owned}
+                trigger={plusButton}
+              />
+            ) : (
+              plusButton
+            )}
           </div>
         </>
       ) : (
@@ -710,33 +760,69 @@ function DeckCardThumb({
             e.stopPropagation();
             onDec();
           }}
-          className="flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow transition group-hover:opacity-100"
+          className="flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground shadow sm:opacity-0 sm:transition sm:group-hover:opacity-100"
           aria-label="Decrease"
         >
           <Minus className="size-3" />
         </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onInc();
-          }}
-          className="min-w-7 rounded-md bg-[oklch(0.55_0.2_25)] px-2 py-0.5 text-center text-xs font-bold text-white shadow-md"
-          aria-label={`Quantity ${row.quantity}, click to add`}
-        >
-          {row.quantity}
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onInc();
-          }}
-          className="flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow transition group-hover:opacity-100"
-          aria-label="Increase"
-        >
-          <Plus className="size-3" />
-        </button>
+        {needsCollection ? (
+          <AddToCollectionPopover
+            card={row.cards}
+            deckQty={collectionTarget}
+            owned={owned}
+            trigger={
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                className="min-w-7 rounded-md bg-[oklch(0.55_0.2_25)] px-2 py-0.5 text-center text-xs font-bold text-white shadow-md"
+                aria-label={`Quantity ${row.quantity}, add ${row.cards.name} to collection`}
+              >
+                {row.quantity}
+              </button>
+            }
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInc();
+            }}
+            className="min-w-7 rounded-md bg-[oklch(0.55_0.2_25)] px-2 py-0.5 text-center text-xs font-bold text-white shadow-md"
+            aria-label={`Quantity ${row.quantity}, click to add`}
+          >
+            {row.quantity}
+          </button>
+        )}
+        {needsCollection ? (
+          <AddToCollectionPopover
+            card={row.cards}
+            deckQty={collectionTarget}
+            owned={owned}
+            trigger={
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                className="flex size-6 items-center justify-center rounded-full bg-background/95 text-foreground shadow-md ring-1 ring-foreground/10"
+                aria-label={`Add ${row.cards.name} to collection`}
+              >
+                <Plus className="size-3" />
+              </button>
+            }
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInc();
+            }}
+            className="flex size-6 items-center justify-center rounded-full bg-background/95 text-foreground shadow-md ring-1 ring-foreground/10"
+            aria-label="Increase"
+          >
+            <Plus className="size-3" />
+          </button>
+        )}
       </div>
       )}
     </div>
@@ -748,65 +834,91 @@ function DeckListView({
   ownedMap,
   onInc,
   onDec,
+  onOpenDetails,
 }: {
   rows: DeckCardWithCard[];
   ownedMap: Map<string, number>;
   onInc: (row: DeckCardWithCard) => void;
   onDec: (row: DeckCardWithCard) => void;
+  onOpenDetails: (row: DeckCardWithCard) => void;
 }) {
   return (
     <div className="mx-auto max-w-2xl space-y-1">
       {rows.map((row) => {
         const owned = ownedMap.get(row.card_id) ?? 0;
         const short = owned < row.quantity;
+        const needsCollection = owned < row.quantity + 1;
+        const collectionTarget = owned < row.quantity ? row.quantity : row.quantity + 1;
         return (
           <div
             key={row.id}
             className="flex items-center gap-3 rounded-md border bg-background px-2 py-1.5"
           >
-            <div
-              className={cn(
-                "relative size-10 shrink-0 overflow-hidden rounded",
-                short && "opacity-55 grayscale",
-              )}
+            <button
+              type="button"
+              onClick={() => onOpenDetails(row)}
+              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              aria-label={`View ${row.cards.name} details`}
             >
-              {row.cards.image_small ? (
-                <Image
-                  src={row.cards.image_small}
-                  alt=""
-                  fill
-                  className="object-cover"
-                  unoptimized
-                />
-              ) : null}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{row.cards.name}</div>
-              <div className="text-[10px] text-muted-foreground">
-                {row.cards.sets?.ptcgo_code || row.cards.set_id}{" "}
-                {row.cards.number}
-                {short ? ` · own ${owned}/${row.quantity}` : ""}
+              <div
+                className={cn(
+                  "relative size-10 shrink-0 overflow-hidden rounded",
+                  short && "opacity-55 grayscale",
+                )}
+              >
+                {row.cards.image_small ? (
+                  <Image
+                    src={row.cards.image_small}
+                    alt=""
+                    fill
+                    className="object-cover"
+                    unoptimized
+                  />
+                ) : null}
               </div>
-            </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">{row.cards.name}</div>
+                <div className="text-[10px] text-muted-foreground">
+                  {row.cards.sets?.ptcgo_code || row.cards.set_id}{" "}
+                  {row.cards.number}
+                  {short ? ` · own ${owned}/${row.quantity}` : ""}
+                </div>
+              </div>
+            </button>
             {short ? (
-              <div className="flex items-center gap-2">
-                <AddToCollectionPopover
-                  card={row.cards}
-                  deckQty={row.quantity}
-                  owned={owned}
-                  trigger={
-                    <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
-                      <Plus className="size-3" />
-                      Add to collection
-                    </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onDec(row)}
+                  aria-label={
+                    row.quantity === 1
+                      ? `Remove ${row.cards.name} from deck`
+                      : `Decrease ${row.cards.name}`
                   }
-                />
-                <span className="flex w-12 flex-col items-center gap-1">
+                >
+                  <Minus className="size-3" />
+                </Button>
+                <span className="flex w-8 flex-col items-center gap-1">
                   <span className="text-sm leading-none font-semibold text-muted-foreground">
                     {row.quantity}
                   </span>
                   <CopyPips total={row.quantity} owned={owned} />
                 </span>
+                <AddToCollectionPopover
+                  card={row.cards}
+                  deckQty={collectionTarget}
+                  owned={owned}
+                  trigger={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Add ${row.cards.name} to collection`}
+                    >
+                      <Plus className="size-3" />
+                    </Button>
+                  }
+                />
               </div>
             ) : (
               <div className="flex items-center gap-1">
@@ -820,13 +932,30 @@ function DeckListView({
                 <span className="w-5 text-center text-sm font-semibold">
                   {row.quantity}
                 </span>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  onClick={() => onInc(row)}
-                >
-                  <Plus className="size-3" />
-                </Button>
+                {needsCollection ? (
+                  <AddToCollectionPopover
+                    card={row.cards}
+                    deckQty={collectionTarget}
+                    owned={owned}
+                    trigger={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Add ${row.cards.name} to collection`}
+                      >
+                        <Plus className="size-3" />
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    onClick={() => onInc(row)}
+                  >
+                    <Plus className="size-3" />
+                  </Button>
+                )}
               </div>
             )}
           </div>

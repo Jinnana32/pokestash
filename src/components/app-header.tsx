@@ -23,6 +23,7 @@ export function AppHeader({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const playtestMode = /^\/decks\/[^/]+\/play\/?$/.test(pathname);
 
   async function signOut() {
     const supabase = createClient();
@@ -30,6 +31,8 @@ export function AppHeader({
     router.push("/login");
     router.refresh();
   }
+
+  if (playtestMode) return null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-[color-mix(in_oklab,var(--background)_88%,transparent)] backdrop-blur-md">

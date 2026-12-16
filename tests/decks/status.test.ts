@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   calculateDeckStats,
+  completedDecks,
   countByFormat,
   countByStatus,
   filterDecks,
@@ -159,6 +160,36 @@ test("filter and counts combine format with status", () => {
     filtered.map((d) => d.id),
     ["2"],
   );
+});
+
+test("completedDecks keeps only full lists with every copy owned", () => {
+  const readyRows = (prefix: string) =>
+    Array.from({ length: 15 }, (_, i) => ({
+      card_id: `${prefix}${i}`,
+      quantity: 4,
+    }));
+  const decks = [
+    deck({ id: "ready-b", name: "Zard", card_quantities: readyRows("z") }),
+    deck({
+      id: "draft",
+      name: "Draft",
+      card_quantities: [{ card_id: "d", quantity: 6 }],
+    }),
+    deck({ id: "missing", name: "Missing", card_quantities: readyRows("m") }),
+    deck({ id: "ready-a", name: "Bolt", card_quantities: readyRows("b") }),
+  ];
+  const owned = new Map<string, number>([
+    ...readyRows("z").map((row) => [row.card_id, 4] as const),
+    ...readyRows("b").map((row) => [row.card_id, 4] as const),
+    ...readyRows("m").map((row) => [row.card_id, 2] as const),
+    ["d", 6],
+  ]);
+
+  assert.deepEqual(
+    completedDecks(decks, owned).map((item) => item.id),
+    ["ready-a", "ready-b"],
+  );
+  assert.deepEqual(completedDecks(decks, undefined), []);
 });
 
 test("sort by name and completion", () => {

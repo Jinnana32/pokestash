@@ -129,3 +129,73 @@
     @apply font-sans;
   }
 }
+
+@keyframes nj-evo-front {
+  from {
+    transform: translate(0, -10px);
+    opacity: 0.72;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes nj-evo-pulse {
+  0% {
+    filter: drop-shadow(0 0 0 rgba(255, 43, 135, 0));
+  }
+  40% {
+    filter: drop-shadow(0 0 12px rgba(255, 43, 135, 0.85));
+  }
+  100% {
+    filter: drop-shadow(0 0 0 rgba(255, 43, 135, 0));
+  }
+}
+
+@keyframes nj-attach-tool {
+  from {
+    transform: translateX(-10px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes nj-attach-energy {
+  from {
+    transform: translate(-50%, -10px);
+    opacity: 0.4;
+  }
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+}
+
+.nj-evo-front {
+  animation: nj-evo-front 220ms ease-out;
+}
+
+.nj-evo-pulse {
+  animation: nj-evo-pulse 280ms ease-out;
+}
+
+.nj-attach-tool {
+  animation: nj-attach-tool 200ms ease-out;
+}
+
+.nj-attach-energy {
+  animation: nj-attach-energy 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nj-evo-front,
+  .nj-evo-pulse,
+  .nj-attach-tool,
+  .nj-attach-energy {
+    animation: none;
+  }
+}

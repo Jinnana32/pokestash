@@ -12,6 +12,7 @@
     "sync:card-hashes": "tsx --env-file=.env.local scripts/build-card-hashes.ts",
     "test:image-import": "tsx --test tests/deck-image-import/*.test.ts",
     "test:decks": "tsx --test tests/decks/*.test.ts",
+    "test:playtest": "tsx --test tests/playtest/*.test.ts",
     "postinstall": "node scripts/copy-opencv.mjs"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Layers3, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,71 @@ import {
 import { DECK_SIZE } from "@/lib/decks/status";
 import type { DeckCardWithCard } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
+
+const CARD_RATIO = 342 / 245;
+
+type Fit = { cols: number; cardW: number; gap: number };
+
+/** Largest card width whose grid still fits every unique card in the box. */
+function fitGrid(count: number, width: number, height: number, gap: number): Fit {
+  if (count <= 0 || width <= 0 || height <= 0) return { cols: 1, cardW: 0, gap };
+  let best: Fit = { cols: count, cardW: 0, gap };
+  for (let cols = 1; cols <= count; cols++) {
+    const rows = Math.ceil(count / cols);
+    const cardW = (width - gap * (cols - 1)) / cols;
+    const cardH = cardW * CARD_RATIO;
+    const totalH = rows * cardH + gap * (rows - 1);
+    if (cardW > 0 && totalH <= height + 0.5 && cardW > best.cardW) {
+      best = { cols, cardW, gap };
+    }
+  }
+  if (best.cardW === 0) {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(count * (width / height) * CARD_RATIO)));
+    const cardW = Math.max(24, (width - gap * (cols - 1)) / cols);
+    return { cols, cardW, gap };
+  }
+  return best;
+}
+
+function FitDeckGrid({ cards }: { cards: DeckCardWithCard[] }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<Fit>({ cols: 6, cardW: 0, gap: 6 });
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const gap = window.matchMedia("(min-width: 640px)").matches ? 10 : 4;
+      setFit(fitGrid(cards.length, el.clientWidth, el.clientHeight, gap));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [cards.length]);
+
+  return (
+    <div ref={boxRef} className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden">
+      {fit.cardW > 0 ? (
+        <ul
+          className="grid"
+          style={{
+            gap: fit.gap,
+            gridTemplateColumns: `repeat(${fit.cols}, ${fit.cardW}px)`,
+          }}
+        >
+          {cards.map((row) => (
+            <ViewDeckCard key={row.id} row={row} compact={fit.cardW < 72} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 export function ViewDeckDialog({
   deckId,
@@ -55,12 +120,12 @@ export function ViewDeckDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[90dvh] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-hidden p-0 sm:max-w-4xl"
+        className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[96dvh] sm:max-h-[96dvh] sm:w-[min(98vw,90rem)] sm:max-w-[min(98vw,90rem)] sm:rounded-xl"
         showCloseButton
       >
-        <DialogHeader className="shrink-0 space-y-0 border-b px-4 py-3 pr-12 text-left">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="relative h-10 w-8 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-foreground/10">
+        <DialogHeader className="shrink-0 space-y-0 border-b px-3 py-2 pr-10 text-left sm:px-4 sm:py-3 sm:pr-12">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="relative hidden h-10 w-8 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-foreground/10 sm:block">
               {coverUrl ? (
                 <Image
                   src={coverUrl}
@@ -77,10 +142,10 @@ export function ViewDeckDialog({
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate text-base font-semibold">
+              <DialogTitle className="truncate text-sm font-semibold sm:text-base">
                 {deckName}
               </DialogTitle>
-              <DialogDescription className="text-xs tabular-nums">
+              <DialogDescription className="text-[11px] tabular-nums sm:text-xs">
                 {counts.total}/{DECK_SIZE} Cards
               </DialogDescription>
             </div>
@@ -93,31 +158,27 @@ export function ViewDeckDialog({
               disabled={!sorted.length}
             >
               <Download className="size-3.5" />
-              Export
+              <span className="hidden sm:inline">Export</span>
             </Button>
           </div>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-hidden px-1.5 py-1.5 sm:px-3 sm:py-2">
           {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+            <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
               Loading cards…
             </div>
           ) : error ? (
-            <p className="py-16 text-center text-sm text-destructive">
+            <p className="flex h-full items-center justify-center text-center text-sm text-destructive">
               {error.message}
             </p>
           ) : !sorted.length ? (
-            <p className="py-16 text-center text-sm text-muted-foreground">
+            <p className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
               This deck is empty.
             </p>
           ) : (
-            <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8">
-              {sorted.map((row) => (
-                <ViewDeckCard key={row.id} row={row} />
-              ))}
-            </ul>
+            <FitDeckGrid cards={sorted} />
           )}
         </div>
       </DialogContent>
@@ -125,7 +186,13 @@ export function ViewDeckDialog({
   );
 }
 
-function ViewDeckCard({ row }: { row: DeckCardWithCard }) {
+function ViewDeckCard({
+  row,
+  compact,
+}: {
+  row: DeckCardWithCard;
+  compact: boolean;
+}) {
   const card = row.cards;
   return (
     <li className="relative list-none">
@@ -140,7 +207,7 @@ function ViewDeckCard({ row }: { row: DeckCardWithCard }) {
             src={card.image_small}
             alt={card.name}
             fill
-            sizes="120px"
+            sizes="220px"
             className="object-cover"
             unoptimized
           />
@@ -151,7 +218,12 @@ function ViewDeckCard({ row }: { row: DeckCardWithCard }) {
         )}
         <span
           aria-label={`Quantity ${row.quantity}`}
-          className="absolute bottom-1 left-1/2 flex size-6 -translate-x-1/2 items-center justify-center rounded-full bg-white text-xs font-bold text-zinc-900 shadow-md ring-1 ring-black/10 tabular-nums"
+          className={cn(
+            "absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full bg-white font-bold text-zinc-900 shadow-md ring-1 ring-black/10 tabular-nums",
+            compact
+              ? "bottom-0.5 size-4 text-[9px]"
+              : "bottom-1.5 size-7 text-sm",
+          )}
         >
           {row.quantity}
         </span>

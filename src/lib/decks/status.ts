@@ -102,6 +102,18 @@ export function withDeckStats<T extends DeckForStats>(
   }));
 }
 
+/** Decks with a full 60-card list and every required copy owned. */
+export function completedDecks<T extends DeckForStats>(
+  decks: T[],
+  ownedMap: Map<string, number> | undefined,
+): T[] {
+  if (!ownedMap) return [];
+  return sortDecks(
+    withDeckStats(decks, ownedMap).filter((deck) => deck.stats.status === "ready"),
+    "name_asc",
+  );
+}
+
 export function filterDecks<T extends DeckWithStats<DeckForStats>>(
   decks: T[],
   opts: {
