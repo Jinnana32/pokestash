@@ -22,6 +22,8 @@ export type PlayCard = {
   marker: boolean;
   attached: PlayCard[];
   evolution: PlayCard[];
+  /** Bench position 0–4. Unset when the card is not on the Bench. */
+  benchSlot?: number;
 };
 
 export type PlayState = {

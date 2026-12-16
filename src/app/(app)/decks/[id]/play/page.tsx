@@ -1,4 +1,4 @@
-import { PlaytestBoard } from "@/components/playtest/playtest-board";
+import { PlaytestScreen } from "@/components/playtest/playtest-screen";
 
 export default async function DeckPlayPage({
   params,
@@ -8,7 +8,7 @@ export default async function DeckPlayPage({
   const { id } = await params;
   return (
     <div className="h-full min-h-0 bg-[#080D18]">
-      <PlaytestBoard deckId={id} />
+      <PlaytestScreen deckId={id} />
     </div>
   );
 }

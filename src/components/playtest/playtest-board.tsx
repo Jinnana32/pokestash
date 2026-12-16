@@ -50,6 +50,7 @@ import {
   discardAll,
   discardAllEnergy,
   draw,
+  benchCardAt,
   evolveOnto,
   isEnergy,
   isPokemon,
@@ -106,7 +107,7 @@ function fieldOccupant(state: PlayState, overId: string) {
   if (overId === "active") return state.zones.active[0] ?? null;
   if (!overId.startsWith("bench-slot:")) return null;
   const index = Number(overId.slice("bench-slot:".length));
-  return Number.isInteger(index) ? (state.zones.bench[index] ?? null) : null;
+  return Number.isInteger(index) ? benchCardAt(state, index) : null;
 }
 
 type MenuItem = { label: string; shortcut?: string; onSelect: () => void };
@@ -229,9 +230,9 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     setMenu(null);
   }
 
-  const applyMove = useCallback((instanceId: string, to: ZoneId) => {
+  const applyMove = useCallback((instanceId: string, to: ZoneId, benchSlot?: number) => {
     if (!state) return;
-    const result = tryMoveCard(state, instanceId, to);
+    const result = tryMoveCard(state, instanceId, to, benchSlot);
     if (result.error) {
       toast.error(result.error);
       setMenu(null);
@@ -507,7 +508,8 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
       return;
     }
     if (overId.startsWith("bench-slot:")) {
-      applyMove(activeId, "bench");
+      const slot = Number(overId.slice("bench-slot:".length));
+      applyMove(activeId, "bench", Number.isInteger(slot) ? slot : undefined);
       return;
     }
     applyMove(activeId, overId as ZoneId);
@@ -954,7 +956,7 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
               <ZoneSlot id="bench" accent="plain" className="border-0 bg-transparent p-0 shadow-none">
                 <div className="grid w-full grid-cols-5 gap-[2.4%]">
                   {Array.from({ length: 5 }, (_, index) => {
-                    const card = state.zones.bench[index];
+                    const card = benchCardAt(state, index);
                     return (
                       <ZoneSlot
                         key={index}

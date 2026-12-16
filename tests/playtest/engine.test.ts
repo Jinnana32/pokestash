@@ -7,6 +7,7 @@ import {
   discardAllEnergy,
   tryAttachCard,
   draw,
+  benchCardAt,
   evolveOnto,
   expandDeck,
   handHasBasic,
@@ -390,6 +391,29 @@ test("attaching a Pokemon evolves it onto the target stack", () => {
   assert.equal(active?.card.name, "Drakloak");
   assert.equal(active?.evolution[0]?.instanceId, basic.instanceId);
   assert.equal(active?.attached.length, 0);
+});
+
+test("bench Pokemon stay in the slot they were placed on", () => {
+  let state = startGame(sampleDeck(), () => 0.1);
+  const basics = [...state.zones.hand, ...state.zones.deck, ...state.zones.prizes].filter((item) =>
+    isBasicPokemon(item.card),
+  );
+  assert.ok(basics.length >= 2);
+  const first = tryMoveCard(state, basics[0]!.instanceId, "bench", 3);
+  assert.equal(first.error, undefined);
+  state = first.state;
+  assert.equal(benchCardAt(state, 3)?.instanceId, basics[0]!.instanceId);
+  assert.equal(benchCardAt(state, 0), null);
+  const second = tryMoveCard(state, basics[1]!.instanceId, "bench", 1);
+  assert.equal(second.error, undefined);
+  state = second.state;
+  assert.equal(benchCardAt(state, 1)?.instanceId, basics[1]!.instanceId);
+  assert.equal(benchCardAt(state, 3)?.instanceId, basics[0]!.instanceId);
+  const relocated = tryMoveCard(state, basics[0]!.instanceId, "bench", 4);
+  assert.equal(relocated.error, undefined);
+  state = relocated.state;
+  assert.equal(benchCardAt(state, 4)?.instanceId, basics[0]!.instanceId);
+  assert.equal(benchCardAt(state, 3), null);
 });
 
 test("energy can attach to an evolved Pokemon on the bench", () => {

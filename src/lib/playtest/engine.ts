@@ -5,6 +5,7 @@ import { ZONE_IDS } from "./types";
 
 const OPENING_HAND = 7;
 const PRIZE_COUNT = 6;
+export const BENCH_SIZE = 5;
 
 export function isPokemon(card: CardWithSet) {
   return /pok[eé]mon/i.test(card.supertype);
@@ -108,9 +109,34 @@ function resetBoardFields(card: PlayCard): PlayCard {
     faceDown: false,
     damage: 0,
     marker: false,
+    benchSlot: undefined,
     attached: card.attached.map(resetBoardFields),
     evolution: card.evolution.map(resetBoardFields),
   };
+}
+
+export function benchCardAt(state: PlayState, slot: number): PlayCard | null {
+  const marked = state.zones.bench.find((card) => card.benchSlot === slot);
+  if (marked) return marked;
+  const claimed = new Set(
+    state.zones.bench.flatMap((card) => (card.benchSlot == null ? [] : [card.benchSlot])),
+  );
+  let cursor = 0;
+  for (const card of state.zones.bench) {
+    if (card.benchSlot != null) continue;
+    while (claimed.has(cursor)) cursor += 1;
+    if (cursor === slot) return card;
+    claimed.add(cursor);
+    cursor += 1;
+  }
+  return null;
+}
+
+export function firstEmptyBenchSlot(state: PlayState): number | null {
+  for (let slot = 0; slot < BENCH_SIZE; slot += 1) {
+    if (!benchCardAt(state, slot)) return slot;
+  }
+  return null;
 }
 
 export function locateCard(state: PlayState, instanceId: string): CardLocation | null {
@@ -156,6 +182,12 @@ function insertCard(state: PlayState, zone: ZoneId, card: PlayCard, index?: numb
     zone === "prizes" || zone === "deck"
       ? { ...resetBoardFields(card), faceDown: true }
       : resetBoardFields(card);
+  if (zone === "bench") {
+    const slot = index ?? firstEmptyBenchSlot(state);
+    if (slot == null || slot < 0 || slot >= BENCH_SIZE || benchCardAt(state, slot)) return;
+    state.zones.bench.push({ ...prepared, benchSlot: slot });
+    return;
+  }
   if (index == null || index >= state.zones[zone].length) {
     state.zones[zone].push(prepared);
     return;
@@ -300,13 +332,14 @@ export function swapActiveAndBench(state: PlayState, benchId: string): PlayState
   const active = next.zones.active[0];
   const bench = next.zones.bench[benchIndex];
   if (benchIndex < 0 || !bench) return state;
+  const slot = bench.benchSlot ?? benchIndex;
   if (!active) {
     next.zones.bench.splice(benchIndex, 1);
-    next.zones.active.push(bench);
+    next.zones.active.push({ ...bench, benchSlot: undefined });
     return next;
   }
-  next.zones.active[0] = bench;
-  next.zones.bench[benchIndex] = active;
+  next.zones.active[0] = { ...bench, benchSlot: undefined };
+  next.zones.bench[benchIndex] = { ...active, benchSlot: slot };
   return next;
 }
 
@@ -321,24 +354,41 @@ export function placeStadium(state: PlayState, instanceId: string): MoveAttempt 
   return { state: moveCard(next, instanceId, "stadium") };
 }
 
-export function tryMoveCard(state: PlayState, instanceId: string, to: ZoneId): MoveAttempt {
+export function tryMoveCard(
+  state: PlayState,
+  instanceId: string,
+  to: ZoneId,
+  benchSlot?: number,
+): MoveAttempt {
   const location = locateCard(state, instanceId);
   const card = getCard(state, instanceId);
   if (!location || !card) return { state, error: "That card is no longer in play." };
-  if (location.zone === to && !location.parentId) return { state };
 
   if (to === "stadium") return placeStadium(state, instanceId);
 
   if (to === "bench") {
     const alreadyBenched = location.zone === "bench" && !location.parentId;
-    if (!alreadyBenched && state.zones.bench.length >= 5) {
+    const currentSlot = alreadyBenched ? (card.benchSlot ?? location.index) : null;
+    const slot = benchSlot ?? (alreadyBenched ? currentSlot : firstEmptyBenchSlot(state));
+    if (!alreadyBenched && state.zones.bench.length >= BENCH_SIZE) {
       return { state, error: "The Bench already has 5 Pokémon." };
     }
     if (!isPokemon(card.card)) return { state, error: "Only a Pokémon can go on the Bench." };
     if (location.zone === "hand" && !isBasicPokemon(card.card)) {
       return { state, error: "Play a Basic Pokémon, or Evolve onto one already in play." };
     }
+    if (slot == null || slot < 0 || slot >= BENCH_SIZE) {
+      return { state, error: "The Bench already has 5 Pokémon." };
+    }
+    const occupant = benchCardAt(state, slot);
+    if (occupant && occupant.instanceId !== instanceId) {
+      return { state, error: "That Bench slot is occupied." };
+    }
+    if (alreadyBenched && currentSlot === slot) return { state };
+    return { state: moveCard(state, instanceId, "bench", slot) };
   }
+
+  if (location.zone === to && !location.parentId) return { state };
 
   if (to === "active") {
     if (!isPokemon(card.card)) return { state, error: "Only a Pokémon can go in the Active spot." };
@@ -444,10 +494,11 @@ export function evolveOnto(
   if (!evolving || !target) return state;
   next.zones[targetLocation.zone][targetIndex] = {
     ...resetBoardFields(evolving),
+    benchSlot: target.benchSlot,
     damage: target.damage,
     marker: target.marker,
     attached: target.attached,
-    evolution: [...target.evolution, { ...target, attached: [], evolution: [] }],
+    evolution: [...target.evolution, { ...target, attached: [], evolution: [], benchSlot: undefined }],
   };
   return next;
 }
