@@ -847,16 +847,18 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
               {state.coin || state.mulligans > 0 ? (
                 <>
                   <DropdownMenuSeparator className="bg-white/10" />
-                  {state.coin ? (
-                    <DropdownMenuLabel className="capitalize text-[#A6B0C2]">
-                      Last coin: {state.coin}
-                    </DropdownMenuLabel>
-                  ) : null}
-                  {state.mulligans > 0 ? (
-                    <DropdownMenuLabel className="text-[#A6B0C2]">
-                      {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
-                    </DropdownMenuLabel>
-                  ) : null}
+                  <DropdownMenuGroup>
+                    {state.coin ? (
+                      <DropdownMenuLabel className="capitalize text-[#A6B0C2]">
+                        Last coin: {state.coin}
+                      </DropdownMenuLabel>
+                    ) : null}
+                    {state.mulligans > 0 ? (
+                      <DropdownMenuLabel className="text-[#A6B0C2]">
+                        {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
+                      </DropdownMenuLabel>
+                    ) : null}
+                  </DropdownMenuGroup>
                 </>
               ) : null}
             </DropdownMenuContent>
