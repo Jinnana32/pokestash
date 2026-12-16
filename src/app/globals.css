@@ -191,11 +191,173 @@
   animation: nj-attach-energy 200ms ease-out;
 }
 
+.nj-coin-scene {
+  perspective: 980px;
+  perspective-origin: 50% 42%;
+}
+
+.nj-coin {
+  position: relative;
+  z-index: 1;
+  width: 148px;
+  height: 148px;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}
+
+.nj-coin-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 90deg,
+    #6d4e12,
+    #f3e0a0 18%,
+    #b8882c 38%,
+    #fff3c4 50%,
+    #b8882c 62%,
+    #f3e0a0 82%,
+    #6d4e12
+  );
+  box-shadow:
+    0 0 0 1px #3a2808,
+    inset 0 1px 2px rgba(255, 236, 180, 0.55);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(1px);
+}
+
+.nj-coin-face-heads {
+  background-color: #08060c;
+  background-image: url("/nightjoker/emblem.jpg"),
+    conic-gradient(
+      from 90deg,
+      #6d4e12,
+      #f3e0a0 18%,
+      #b8882c 38%,
+      #fff3c4 50%,
+      #b8882c 62%,
+      #f3e0a0 82%,
+      #6d4e12
+    );
+  background-size: cover, auto;
+  background-position: center;
+  background-origin: content-box, border-box;
+  background-clip: content-box, border-box;
+}
+
+.nj-coin-face-tails {
+  transform: rotateY(180deg) translateZ(1px);
+}
+
+.nj-coin-art {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #08060c;
+}
+
+.nj-coin-heads {
+  animation: nj-coin-heads 1.7s cubic-bezier(0.16, 0.72, 0.22, 1) both;
+}
+
+.nj-coin-tails {
+  animation: nj-coin-tails 1.7s cubic-bezier(0.16, 0.72, 0.22, 1) both;
+}
+
+.nj-coin-shadow {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  z-index: 0;
+  height: 16px;
+  width: 108px;
+  translate: -50% 0;
+  border-radius: 100%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 72%);
+  animation: nj-coin-shadow 1.7s cubic-bezier(0.16, 0.72, 0.22, 1) both;
+}
+
+.nj-coin-result {
+  animation: nj-coin-result 280ms ease-out 1.45s both;
+}
+
+@keyframes nj-coin-heads {
+  0% {
+    transform: translateY(12px) rotateY(0deg);
+  }
+  18% {
+    transform: translateY(-92px) rotateY(420deg);
+  }
+  100% {
+    transform: translateY(0) rotateY(1800deg);
+  }
+}
+
+@keyframes nj-coin-tails {
+  0% {
+    transform: translateY(12px) rotateY(0deg);
+  }
+  18% {
+    transform: translateY(-92px) rotateY(420deg);
+  }
+  100% {
+    transform: translateY(0) rotateY(1980deg);
+  }
+}
+
+@keyframes nj-coin-shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  18% {
+    transform: scaleX(0.52);
+    opacity: 0.16;
+  }
+}
+
+@keyframes nj-coin-result {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nj-evo-front,
   .nj-evo-pulse,
   .nj-attach-tool,
-  .nj-attach-energy {
+  .nj-attach-energy,
+  .nj-coin-shadow {
+    animation: none;
+  }
+
+  .nj-coin-heads,
+  .nj-coin-tails {
+    animation: none;
+  }
+
+  .nj-coin-heads {
+    transform: rotateY(0deg);
+  }
+
+  .nj-coin-tails {
+    transform: rotateY(180deg);
+  }
+
+  .nj-coin-result {
     animation: none;
   }
 }

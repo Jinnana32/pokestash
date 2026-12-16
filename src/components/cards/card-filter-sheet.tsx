@@ -155,10 +155,12 @@ export function CardFilterSheet({
   value,
   onApply,
   sets,
+  trigger = "default",
 }: {
   value: CardFilters;
   onApply: (next: CardFilters) => void;
   sets?: Array<{ id: string; name: string }>;
+  trigger?: "default" | "icon";
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<CardFilters>(value);
@@ -197,18 +199,37 @@ export function CardFilterSheet({
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger
         render={
-          <Button variant="outline" size="sm" className="relative gap-1.5">
-            <Filter className="size-3.5" />
-            Filters
-            {activeCount > 0 ? (
-              <Badge
-                variant="default"
-                className="ml-0.5 h-5 min-w-5 justify-center px-1.5 text-[10px]"
-              >
-                {activeCount}
-              </Badge>
-            ) : null}
-          </Button>
+          trigger === "icon" ? (
+            <Button
+              variant="outline"
+              size="icon"
+              className="relative size-10 shrink-0 rounded-xl"
+              aria-label="Filters"
+            >
+              <Filter className="size-4" />
+              {activeCount > 0 ? (
+                <Badge
+                  variant="default"
+                  className="absolute -top-1 -right-1 h-4 min-w-4 justify-center px-1 text-[9px]"
+                >
+                  {activeCount}
+                </Badge>
+              ) : null}
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" className="relative gap-1.5">
+              <Filter className="size-3.5" />
+              Filters
+              {activeCount > 0 ? (
+                <Badge
+                  variant="default"
+                  className="ml-0.5 h-5 min-w-5 justify-center px-1.5 text-[10px]"
+                >
+                  {activeCount}
+                </Badge>
+              ) : null}
+            </Button>
+          )
         }
       />
       <SheetContent

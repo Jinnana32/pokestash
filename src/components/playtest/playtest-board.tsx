@@ -12,10 +12,12 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { CardDetailsDialog } from "@/components/deck-builder/card-details-dialog";
+import { CoinFlipDialog } from "@/components/playtest/coin-flip-dialog";
+import { PlayGuideDialog } from "@/components/playtest/play-guide-dialog";
 import { PlayDeckSwitcher } from "@/components/playtest/play-deck-switcher";
 import {
   CardFace,
@@ -61,19 +63,18 @@ import {
   locateCard,
   moveToTopOrBottom,
   moveTop,
-  nextTurn,
   peekDeck,
   resetGame,
   returnPokemonDiscardRest,
   setDamage,
   shuffleDeck,
+  shuffleHandIntoDeckAndDraw,
+  putHandOnBottomAndDraw,
   shuffleIntoDeck,
   sortCards,
   startGame,
   switchWithTopOfDeck,
-  toggleGx,
   toggleMarker,
-  toggleVstar,
   tryAttachCard,
   tryMoveCard,
 } from "@/lib/playtest/engine";
@@ -162,10 +163,14 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
   const [promptValue, setPromptValue] = useState("1");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pending, setPending] = useState<"attach" | "evolve" | null>(null);
+  const [handDiscardRemaining, setHandDiscardRemaining] = useState<number | null>(null);
   const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
   const [bootId, setBootId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [showPrizes, setShowPrizes] = useState(false);
+  const [coinFlipOpen, setCoinFlipOpen] = useState(false);
+  const [coinFlipKey, setCoinFlipKey] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [trainerTypes, setTrainerTypes] = useState<Record<string, string> | null>(null);
   const [loadedDeckId, setLoadedDeckId] = useState(deckId);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -218,6 +223,9 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     setViewer(null);
     setMenu(null);
     setShowPrizes(false);
+    setHandDiscardRemaining(null);
+    setCoinFlipOpen(false);
+    setGuideOpen(false);
     setDetailsCard(null);
     setDragId(null);
   } else if (isClient && playRows && bootId !== deckId) {
@@ -249,6 +257,16 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     setPending(null);
     setViewer(null);
     setShowPrizes(false);
+    setHandDiscardRemaining(null);
+    setCoinFlipOpen(false);
+    setGuideOpen(false);
+  }
+
+  function runCoinFlip() {
+    if (!state) return;
+    apply(flipCoin(state));
+    setCoinFlipKey((current) => current + 1);
+    setCoinFlipOpen(true);
   }
 
   function openMenu(event: MouseEvent, next: MenuState) {
@@ -445,6 +463,57 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     });
   }
 
+  function discardFromHand(instanceId: string) {
+    if (!state || handDiscardRemaining == null || handDiscardRemaining <= 0) return;
+    if (!state.zones.hand.some((card) => card.instanceId === instanceId)) return;
+    const result = tryMoveCard(state, instanceId, "discard");
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    setState(result.state);
+    setMenu(null);
+    const leftToDiscard = handDiscardRemaining - 1;
+    if (leftToDiscard <= 0 || result.state.zones.hand.length <= 0) setHandDiscardRemaining(null);
+    else setHandDiscardRemaining(leftToDiscard);
+  }
+
+  function handMenu(event: MouseEvent) {
+    if (!state) return;
+    openMenu(event, {
+      x: 0,
+      y: 0,
+      title: "Hand",
+      items: [
+        {
+          label: "Shuffle Hand Into Deck, Draw X",
+          onSelect: () =>
+            askNumber("Shuffle Hand Into Deck, Draw X", "Cards", (value) => {
+              setHandDiscardRemaining(null);
+              apply(shuffleHandIntoDeckAndDraw(state, value));
+            }),
+        },
+        {
+          label: "Put Hand on Bottom, Draw X",
+          onSelect: () =>
+            askNumber("Put Hand on Bottom, Draw X", "Cards", (value) => {
+              setHandDiscardRemaining(null);
+              apply(putHandOnBottomAndDraw(state, value));
+            }),
+        },
+        {
+          label: "Discard N from Hand",
+          onSelect: () =>
+            askNumber("Discard N from Hand", "Cards", (value) => {
+              const count = Math.max(0, Math.floor(value));
+              if (!count || !state.zones.hand.length) return;
+              setHandDiscardRemaining(count);
+            }),
+        },
+      ],
+    });
+  }
+
   function zoneMenu(event: MouseEvent, title: string, zone: ZoneId) {
     const items: MenuItem[] = [
       {
@@ -524,9 +593,12 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
         setMenu(null);
         setViewer(null);
         setPending(null);
+        setHandDiscardRemaining(null);
+        setCoinFlipOpen(false);
+        setGuideOpen(false);
         return;
       }
-      if (viewer || prompt || detailsCard) return;
+      if (viewer || prompt || detailsCard || handDiscardRemaining || coinFlipOpen || guideOpen) return;
       if (event.key === "s" && !selectedId) {
         event.preventDefault();
         apply(shuffleDeck(state));
@@ -573,7 +645,7 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state, selectedId, viewer, prompt, detailsCard, applyMove]);
+  }, [state, selectedId, viewer, prompt, detailsCard, handDiscardRemaining, coinFlipOpen, guideOpen, applyMove]);
 
   const viewerCards = useMemo(() => {
     if (!viewer || !state) return [];
@@ -650,6 +722,9 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
               setSelectedId(null);
               setPending(null);
               setShowPrizes(false);
+              setHandDiscardRemaining(null);
+              setCoinFlipOpen(false);
+              setGuideOpen(false);
             }}
           >
             Reset
@@ -658,39 +733,16 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
             variant="outline"
             size="sm"
             className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
-            onClick={() => apply(nextTurn(state))}
+            onClick={() => setGuideOpen(true)}
           >
-            Turn {state.turn}
-          </Button>
-          <Button
-            variant={state.vstarUsed ? "secondary" : "outline"}
-            size="sm"
-            className={
-              state.vstarUsed
-                ? "bg-[#00E5FF]/20 text-white"
-                : "border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
-            }
-            onClick={() => apply(toggleVstar(state))}
-          >
-            VSTAR Power
-          </Button>
-          <Button
-            variant={state.gxUsed ? "secondary" : "outline"}
-            size="sm"
-            className={
-              state.gxUsed
-                ? "bg-[#00E5FF]/20 text-white"
-                : "border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
-            }
-            onClick={() => apply(toggleGx(state))}
-          >
-            GX Attack
+            <BookOpen className="size-3.5" />
+            Guide
           </Button>
           <Button
             variant="outline"
             size="sm"
             className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
-            onClick={() => apply(flipCoin(state))}
+            onClick={runCoinFlip}
           >
             Flip Coin
           </Button>
@@ -706,6 +758,10 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
         {pending ? (
           <div className="border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
             Select a Pokémon in Active or Bench to {pending}. Esc to cancel.
+          </div>
+        ) : handDiscardRemaining ? (
+          <div className="border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
+            Tap {handDiscardRemaining} card{handDiscardRemaining === 1 ? "" : "s"} in your hand to discard. Esc to cancel.
           </div>
         ) : null}
 
@@ -1009,9 +1065,21 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
             </div>
           </div>
 
-          <ZoneSlot id="hand" accent="plain" className="w-[min(100%,max(980px,calc((100svh-292px)*16/9)))] shrink-0 items-stretch rounded-2xl bg-[#0B1220]/92 px-3 py-2">
+          <ZoneSlot
+            id="hand"
+            accent="plain"
+            className="w-[min(100%,max(980px,calc((100svh-292px)*16/9)))] shrink-0 items-stretch rounded-2xl bg-[#0B1220]/92 px-3 py-2"
+            onMenu={handMenu}
+          >
             <div className="mb-2 flex w-full items-center gap-2">
-              <p className="text-[11px] font-semibold tracking-[0.16em] text-white">HAND ({state.zones.hand.length})</p>
+              <button
+                type="button"
+                className="text-[11px] font-semibold tracking-[0.16em] text-white"
+                onClick={handMenu}
+                onContextMenu={handMenu}
+              >
+                HAND ({state.zones.hand.length})
+              </button>
               <button
                 type="button"
                 className={cn("ml-auto text-[11px]", sortedHand ? "text-[#A6B0C2]" : "text-[#00E5FF]")}
@@ -1035,7 +1103,13 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
                   hoverGrow
                   className="w-[108px]"
                   selected={selectedId === card.instanceId}
-                  onSelect={() => setSelectedId(card.instanceId)}
+                  onSelect={() => {
+                    if (handDiscardRemaining) {
+                      discardFromHand(card.instanceId);
+                      return;
+                    }
+                    setSelectedId(card.instanceId);
+                  }}
                   onMenu={(event) => cardMenu(event, card, "hand")}
                 />
               ))}
@@ -1168,6 +1242,16 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PlayGuideDialog open={guideOpen} onOpenChange={setGuideOpen} layout="desktop" />
+
+      <CoinFlipDialog
+        open={coinFlipOpen}
+        result={state.coin}
+        flipKey={coinFlipKey}
+        onOpenChange={setCoinFlipOpen}
+        onFlip={runCoinFlip}
+      />
 
       <CardDetailsDialog
         card={detailsCard}

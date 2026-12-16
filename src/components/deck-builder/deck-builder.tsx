@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
+  CheckCircle2,
   ClipboardCopy,
   Eye,
   ImageIcon,
@@ -12,6 +13,8 @@ import {
   List,
   Loader2,
   Minus,
+  MoreHorizontal,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -32,15 +35,25 @@ import { ViewDeckDialog } from "@/components/deck-builder/view-deck-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useCardSearch,
@@ -67,6 +80,7 @@ import {
   computeMissing,
   deckCounts,
   exportDecklistText,
+  type MissingCard,
 } from "@/lib/decks/export";
 import type { CardWithSet, DeckCardWithCard, DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
@@ -75,10 +89,12 @@ function OwnershipToggle({
   value,
   onChange,
   className,
+  labelFor,
 }: {
   value: OwnershipFilter;
   onChange: (value: OwnershipFilter) => void;
   className?: string;
+  labelFor?: (id: OwnershipFilter) => string;
 }) {
   const options: { id: OwnershipFilter; label: string }[] = [
     { id: "all", label: "All" },
@@ -88,7 +104,7 @@ function OwnershipToggle({
   return (
     <div
       className={cn(
-        "inline-flex rounded-md border bg-background p-0.5 text-xs",
+        "inline-flex rounded-lg border bg-background p-0.5 text-xs",
         className,
       )}
     >
@@ -98,16 +114,369 @@ function OwnershipToggle({
           type="button"
           onClick={() => onChange(opt.id)}
           className={cn(
-            "rounded px-2 py-1 font-medium transition-colors",
+            "rounded-md px-2.5 py-1.5 font-medium transition-colors",
             value === opt.id
-              ? "bg-primary text-primary-foreground"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {opt.label}
+          {labelFor ? labelFor(opt.id) : opt.label}
         </button>
       ))}
     </div>
+  );
+}
+
+function DeckViewToggle({
+  value,
+  onChange,
+  className,
+}: {
+  value: "grid" | "list";
+  onChange: (value: "grid" | "list") => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex rounded-lg border bg-background p-0.5",
+        className,
+      )}
+    >
+      <button
+        type="button"
+        className={cn(
+          "rounded-md p-1.5 transition-colors",
+          value === "grid"
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+        onClick={() => onChange("grid")}
+        aria-label="Grid view"
+      >
+        <LayoutGrid className="size-4" />
+      </button>
+      <button
+        type="button"
+        className={cn(
+          "rounded-md p-1.5 transition-colors",
+          value === "list"
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+        onClick={() => onChange("list")}
+        aria-label="List view"
+      >
+        <List className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+function CatalogDeckPickCard({
+  card,
+  owned,
+  quantity,
+  maxCopies,
+  onAdd,
+}: {
+  card: CardWithSet;
+  owned: number;
+  quantity: number;
+  maxCopies: number;
+  onAdd: () => boolean;
+}) {
+  const [pulse, setPulse] = useState(0);
+  const atMax = quantity >= maxCopies;
+  const inDeck = quantity > 0;
+  const unowned = owned === 0;
+
+  function handleClick() {
+    if (atMax) {
+      toast.error(`Max ${maxCopies} copies of ${card.name}`);
+      return;
+    }
+    const wasNew = quantity === 0;
+    if (!onAdd()) return;
+    setPulse((n) => n + 1);
+    if (wasNew) {
+      toast.success(`Added ${card.name}`, { duration: 1600 });
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      className={cn(
+        "group relative overflow-hidden rounded-lg border bg-background text-left shadow-sm transition-[transform,box-shadow,border-color,filter] active:scale-[0.97]",
+        inDeck
+          ? "border-primary/50 ring-2 ring-primary/35"
+          : "border-border hover:border-primary/45",
+        unowned && !inDeck && "opacity-55 grayscale",
+        unowned && inDeck && "opacity-95 grayscale-[35%]",
+        atMax && "ring-muted-foreground/25",
+      )}
+      aria-label={
+        inDeck
+          ? `${card.name} in deck, ${quantity} of ${maxCopies}. Tap to add another.`
+          : `Add ${card.name} to deck`
+      }
+    >
+      <div className="relative aspect-[245/342] bg-muted/30">
+        {card.image_small ? (
+          <Image
+            src={card.image_small}
+            alt=""
+            fill
+            sizes="120px"
+            className="object-cover"
+            unoptimized
+          />
+        ) : null}
+        {inDeck ? (
+          <span
+            key={pulse}
+            className="absolute bottom-2 left-1/2 flex -translate-x-1/2 animate-in items-center justify-center zoom-in-95 duration-200"
+          >
+            <span className="min-w-8 rounded-md bg-[oklch(0.55_0.2_25)] px-2.5 py-1 text-center text-xs font-bold text-white shadow-md ring-2 ring-white/80">
+              {quantity}
+              <span className="sr-only">
+                {" "}
+                of {maxCopies} in deck
+              </span>
+            </span>
+          </span>
+        ) : (
+          <span className="absolute inset-x-0 bottom-3 flex justify-center">
+            <span className="rounded-full bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground shadow-md">
+              + Add
+            </span>
+          </span>
+        )}
+        {atMax ? (
+          <span className="absolute top-1.5 right-1.5 rounded bg-background/90 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-muted-foreground uppercase shadow-sm">
+            Max
+          </span>
+        ) : null}
+      </div>
+      <div className="line-clamp-1 px-1.5 py-1.5 text-[10px] font-medium">{card.name}</div>
+    </button>
+  );
+}
+
+function CatalogSearchField({
+  value,
+  onChange,
+  className,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <div className={cn("relative min-w-0 flex-1", className)}>
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        className="h-10 rounded-xl pl-9"
+        placeholder="Search cards…"
+        value={value}
+        onValueChange={onChange}
+        autoFocus={autoFocus}
+      />
+    </div>
+  );
+}
+
+function DeckSearchPanel({
+  q,
+  setQ,
+  filters,
+  setFilters,
+  searchOwnership,
+  setSearchOwnership,
+  sets,
+  debouncedQ,
+  filtersOn,
+  filterCount,
+  isFetching,
+  catalog,
+  deckQtyByCard,
+  ownedMap,
+  missing,
+  onAddCard,
+  showSearchChrome = true,
+  headerActions,
+  searchAutoFocus,
+  nativeScroll,
+}: {
+  q: string;
+  setQ: (value: string) => void;
+  filters: CardFilters;
+  setFilters: (value: CardFilters) => void;
+  searchOwnership: OwnershipFilter;
+  setSearchOwnership: (value: OwnershipFilter) => void;
+  sets: ReturnType<typeof useSets>["data"];
+  debouncedQ: string;
+  filtersOn: boolean;
+  filterCount: number;
+  isFetching: boolean;
+  catalog: CardWithSet[] | undefined;
+  deckQtyByCard: Map<string, number>;
+  ownedMap: Map<string, number> | undefined;
+  missing: MissingCard[];
+  onAddCard: (card: CardWithSet) => boolean;
+  showSearchChrome?: boolean;
+  headerActions?: ReactNode;
+  searchAutoFocus?: boolean;
+  nativeScroll?: boolean;
+}) {
+  const catalogResults = (
+    <div className="p-3">
+      {isFetching && !catalog?.length ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Searching…
+        </div>
+      ) : catalog && catalog.length > 0 ? (
+        <div className="grid grid-cols-3 gap-2">
+          {catalog.map((card) => {
+            const owned = ownedMap?.get(card.id) ?? 0;
+            const quantity = deckQtyByCard.get(card.id) ?? 0;
+            return (
+              <CatalogDeckPickCard
+                key={card.id}
+                card={card}
+                owned={owned}
+                quantity={quantity}
+                maxCopies={maxCopiesForCard(card)}
+                onAdd={() => onAddCard(card)}
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <p className="py-16 text-center text-sm text-muted-foreground">
+          Type a name or apply filters to search TCGdex.
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <Tabs defaultValue="search" className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="shrink-0 border-b px-3 pt-2 pb-2">
+        <div className="flex items-center gap-2">
+          <TabsList className="grid min-w-0 flex-1 grid-cols-2">
+            <TabsTrigger value="search">Card Search</TabsTrigger>
+            <TabsTrigger value="missing">
+              Missing
+              {missing.length ? (
+                <Badge className="ml-1 h-5 px-1.5" variant="destructive">
+                  {missing.length}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+          </TabsList>
+          {headerActions ? (
+            <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
+          ) : null}
+        </div>
+      </div>
+
+      <TabsContent
+        value="search"
+        className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[hidden]:hidden"
+      >
+        {showSearchChrome ? (
+          <div className="shrink-0 space-y-2 border-b p-3">
+            <CatalogSearchField
+              value={q}
+              onChange={setQ}
+              autoFocus={searchAutoFocus}
+            />
+            <OwnershipToggle
+              value={searchOwnership}
+              onChange={setSearchOwnership}
+              className="w-full [&>button]:flex-1"
+            />
+            {filtersOn ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                  {filterCount} active
+                </span>
+                <button
+                  type="button"
+                  className="text-[10px] font-medium text-primary hover:underline"
+                  onClick={() => setFilters(EMPTY_CARD_FILTERS)}
+                >
+                  Clear
+                </button>
+              </div>
+            ) : null}
+            {debouncedQ.trim().length >= 2 || filtersOn ? (
+              <p className="text-xs text-muted-foreground">
+                {isFetching
+                  ? "Searching…"
+                  : `${catalog?.length ?? 0} cards found`}
+              </p>
+            ) : null}
+          </div>
+        ) : filtersOn || debouncedQ.trim().length >= 2 ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+            {isFetching ? (
+              <span>Searching…</span>
+            ) : (
+              <span>{catalog?.length ?? 0} cards found</span>
+            )}
+            {filtersOn ? (
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => setFilters(EMPTY_CARD_FILTERS)}
+              >
+                Clear filters ({filterCount})
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {nativeScroll ? (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {catalogResults}
+          </div>
+        ) : (
+          <ScrollArea className="min-h-0 flex-1">{catalogResults}</ScrollArea>
+        )}
+      </TabsContent>
+
+      <TabsContent value="missing" className="mt-0 min-h-0 flex-1 overflow-auto p-3">
+        {missing.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            You own everything in this deck.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {missing.map((item) => (
+              <li
+                key={item.cardId}
+                className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{item.name}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {item.setLabel} {item.number} · own {item.owned}
+                  </div>
+                </div>
+                <Badge variant="destructive">need {item.needed}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -131,6 +500,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [coverOpen, setCoverOpen] = useState(false);
   const [tournamentOpen, setTournamentOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [nameEditing, setNameEditing] = useState(false);
   const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
 
   useEffect(() => {
@@ -194,19 +565,24 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
     });
   }, [deckCards, deckOwnership, ownedMap]);
 
-  function bump(cardId: string, delta: number, card: CardWithSet, ensureCard = false) {
+  function bump(
+    cardId: string,
+    delta: number,
+    card: CardWithSet,
+    ensureCard = false,
+  ): boolean {
     const current = deckQtyByCard.get(cardId) ?? 0;
     const next = current + delta;
     if (next > 0) {
       const max = maxCopiesForCard(card);
       if (next > max) {
         toast.error(`Max ${max} copies of ${card.name}`);
-        return;
+        return false;
       }
       const owned = ownedMap?.get(cardId) ?? 0;
       if (!draftMode && next > owned) {
         toast.error("Not enough copies in your collection");
-        return;
+        return false;
       }
     }
     // Optimistic — don't await
@@ -217,12 +593,19 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
       cardMeta: card,
       cardPreview: card,
     });
+    return true;
   }
 
   function copyList() {
     const text = exportDecklistText(deckCards ?? []);
     void navigator.clipboard.writeText(text);
     toast.success("Decklist copied");
+  }
+
+  function saveDeckName() {
+    const next = deckName.trim();
+    setNameEditing(false);
+    if (deck && next && next !== deck.name) updateDeck.mutate({ name: next });
   }
 
   if (deckLoading || cardsLoading) {
@@ -238,156 +621,265 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3">
         <p className="text-muted-foreground">Deck not found.</p>
-        <Button variant="outline" render={<Link href="/decks">Back to decks</Link>} />
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/decks">Back to decks</Link>}
+        />
       </div>
     );
   }
 
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-[oklch(0.97_0.01_200)]">
-      {/* Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          render={
-            <Link href="/decks" aria-label="Back to decks">
-              <ArrowLeft className="size-4" />
-            </Link>
-          }
-        />
-        <button
-          type="button"
-          onClick={() => setCoverOpen(true)}
-          className="group relative shrink-0 overflow-hidden rounded-[4px]"
-          aria-label="Change deck cover"
-          title="Change deck cover"
-        >
-          <DeckCover
-            src={deck.cover_image_url ?? fallbackCover}
-            name={deck.name}
-            className="h-9 w-[26px] rounded-[4px]"
-            sizes="32px"
-          />
-          <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition group-hover:opacity-100">
-            <ImageIcon className="size-3.5" />
-          </span>
-        </button>
-        <Input
-          className="h-8 max-w-[220px] font-semibold"
-          value={deckName}
-          onValueChange={setDeckName}
-          onBlur={() => {
-            const next = deckName.trim();
-            if (next && next !== deck.name) updateDeck.mutate({ name: next });
-          }}
-        />
-        <Select
+  const deckComplete = counts.total === 60;
+
+  const moreMenu = (
+    <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuItem onClick={() => setViewOpen(true)}>
+        <Eye className="size-4" />
+        View deck
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={copyList}>
+        <ClipboardCopy className="size-4" />
+        Export list
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => setCoverOpen(true)}>
+        <ImageIcon className="size-4" />
+        Change cover
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onClick={() => setDraftMode((d) => !d)}
+        className="justify-between gap-4"
+      >
+        <span>Draft mode</span>
+        <Checkbox checked={draftMode} />
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">
+          Format
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
           value={deck.format}
           onValueChange={(v) => {
             if (!v) return;
             updateDeck.mutate({ format: v as DeckFormat });
           }}
         >
-          <SelectTrigger className="h-8 w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="standard">Standard</SelectItem>
-            <SelectItem value="expanded">Expanded</SelectItem>
-          </SelectContent>
-        </Select>
+          <DropdownMenuRadioItem value="standard">Standard</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="expanded">Expanded</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  );
 
-        <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[oklch(0.97_0.01_200)]">
+      <header className="shrink-0 border-b bg-card">
+        {/* Title row */}
+        <div className="flex items-center gap-2 px-3 py-2.5">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0"
+            nativeButton={false}
+            render={
+              <Link href="/decks" aria-label="Back to decks">
+                <ArrowLeft className="size-4" />
+              </Link>
+            }
+          />
+          <button
+            type="button"
+            onClick={() => setCoverOpen(true)}
+            className="group relative shrink-0 overflow-hidden rounded-[4px]"
+            aria-label="Change deck cover"
+            title="Change deck cover"
+          >
+            <DeckCover
+              src={deck.cover_image_url ?? fallbackCover}
+              name={deck.name}
+              className="h-10 w-[29px] rounded-[4px]"
+              sizes="36px"
+            />
+            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition group-hover:opacity-100">
+              <ImageIcon className="size-3.5" />
+            </span>
+          </button>
 
-        <span className="text-sm tabular-nums text-muted-foreground">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {nameEditing ? (
+              <Input
+                className="h-9 min-w-0 flex-1 font-semibold"
+                value={deckName}
+                autoFocus
+                onValueChange={setDeckName}
+                onBlur={saveDeckName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveDeckName();
+                  if (e.key === "Escape") {
+                    setDeckName(deck.name);
+                    setNameEditing(false);
+                  }
+                }}
+              />
+            ) : (
+              <>
+                <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">
+                  {deckName || deck.name}
+                </h1>
+                <button
+                  type="button"
+                  className="hidden shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+                  onClick={() => setNameEditing(true)}
+                  aria-label="Rename deck"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+            <Button
+              size="sm"
+              className="gap-1 px-3"
+              nativeButton={false}
+              render={<Link href={`/decks/${deck.id}/play`} />}
+            >
+              <Play className="size-3.5 fill-current" />
+              Play
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="More options"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                }
+              />
+              {moreMenu}
+            </DropdownMenu>
+          </div>
+
+          <div className="ml-auto hidden items-center gap-2 lg:flex">
+            <Button
+              size="sm"
+              className="gap-1.5 px-4"
+              nativeButton={false}
+              render={<Link href={`/decks/${deck.id}/play`} />}
+            >
+              <Play className="size-3.5 fill-current" />
+              Play
+            </Button>
+            <Button variant="outline" size="sm" onClick={copyList}>
+              <ClipboardCopy className="size-3.5" />
+              Export
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setViewOpen(true)}>
+              <Eye className="size-3.5" />
+              View
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="outline" size="icon-sm" aria-label="More options">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                }
+              />
+              {moreMenu}
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Desktop: deck stats */}
+        <div className="hidden flex-wrap items-center gap-x-3 gap-y-2 border-t px-3 py-2 text-sm lg:flex">
           <span
             className={cn(
-              "font-semibold",
-              counts.total === 60 ? "text-foreground" : "text-amber-700",
+              "inline-flex items-center gap-1.5 tabular-nums",
+              deckComplete ? "text-foreground" : "text-amber-800",
             )}
           >
-            {counts.total}
+            {deckComplete ? (
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+            ) : null}
+            <span className="font-semibold">{counts.total}</span>
+            <span className="text-muted-foreground">/60 cards</span>
           </span>
-          /60 cards
-        </span>
-        <span className="hidden text-xs text-muted-foreground md:inline">
-          {counts.pokemon} Pokémon · {counts.trainer} Trainer · {counts.energy}{" "}
-          Energy
-        </span>
-        {missing.length > 0 ? (
-          <Badge variant="destructive" className="hidden sm:inline-flex">
-            {missing.length} missing
-          </Badge>
-        ) : null}
+          <span className="hidden items-center gap-2 text-muted-foreground md:inline-flex">
+            <span className="h-4 w-px bg-border" aria-hidden />
+            {counts.pokemon} Pokémon · {counts.trainer} Trainer ·{" "}
+            {counts.energy} Energy
+          </span>
+          {missing.length > 0 ? (
+            <Badge variant="destructive">{missing.length} missing</Badge>
+          ) : null}
+        </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="hidden items-center gap-1.5 text-xs sm:flex">
-            <Checkbox
-              checked={draftMode}
-              onCheckedChange={(v) => setDraftMode(Boolean(v))}
+        {/* Deck filters (mobile) */}
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-2 lg:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <OwnershipToggle
+              value={deckOwnership}
+              onChange={setDeckOwnership}
+              className="min-w-0 shrink"
+              labelFor={(id) =>
+                id === "all" ? `All (${counts.total})` : id === "owned" ? "Owned" : "Unowned"
+              }
             />
-            Draft
-          </label>
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 text-xs tabular-nums whitespace-nowrap",
+                deckComplete ? "text-foreground" : "text-amber-800",
+              )}
+            >
+              {deckComplete ? (
+                <CheckCircle2 className="size-3.5 text-emerald-600" />
+              ) : null}
+              <span className="font-semibold">{counts.total}</span>
+              <span className="text-muted-foreground">/60 cards</span>
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <CardFilterSheet
+              value={filters}
+              onApply={setFilters}
+              sets={sets}
+              trigger="icon"
+            />
+            <DeckViewToggle value={deckView} onChange={setDeckView} />
+          </div>
+        </div>
+
+        {/* Deck filters (desktop) */}
+        <div className="hidden border-t px-3 py-2 lg:block">
           <OwnershipToggle
             value={deckOwnership}
             onChange={setDeckOwnership}
+            labelFor={(id) =>
+              id === "all" ? `All (${counts.total})` : id === "owned" ? "Owned" : "Unowned"
+            }
           />
-          <div className="flex rounded-md border p-0.5">
-            <button
-              type="button"
-              className={cn(
-                "rounded p-1",
-                deckView === "grid" ? "bg-secondary" : "text-muted-foreground",
-              )}
-              onClick={() => setDeckView("grid")}
-              aria-label="Grid view"
-            >
-              <LayoutGrid className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "rounded p-1",
-                deckView === "list" ? "bg-secondary" : "text-muted-foreground",
-              )}
-              onClick={() => setDeckView("list")}
-              aria-label="List view"
-            >
-              <List className="size-3.5" />
-            </button>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => setViewOpen(true)}>
-            <Eye className="size-3.5" />
-            View
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<Link href={`/decks/${deck.id}/play`} />}
-          >
-            <Play className="size-3.5" />
-            Play
-          </Button>
-          <Button variant="outline" size="sm" onClick={copyList}>
-            <ClipboardCopy className="size-3.5" />
-            Export
-          </Button>
         </div>
-      </div>
+      </header>
 
       {/* Limitless-style split: deck left, search right */}
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* LEFT: deck workspace */}
-        <section className="min-h-0 overflow-hidden border-r bg-card/40">
+        <section className="min-h-0 overflow-hidden bg-card/40 lg:border-r">
           <ScrollArea className="h-full">
             <div className="p-4">
               {!counts.total ? (
                 <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
                   <p className="text-sm font-medium">Empty deck</p>
                   <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                    Search on the right and click a card to add it. Click the
-                    quantity badge to bump copies.
+                    Tap the search button to find cards. Tap the quantity badge
+                    to bump copies.
                   </p>
                   <Button
                     variant="outline"
@@ -444,154 +936,79 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
           </ScrollArea>
         </section>
 
-        {/* RIGHT: search sidebar */}
-        <aside className="flex min-h-0 flex-col bg-card">
-          <Tabs defaultValue="search" className="flex min-h-0 flex-1 flex-col">
-            <div className="shrink-0 border-b px-3 pt-2">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="search">Card Search</TabsTrigger>
-                <TabsTrigger value="missing">
-                  Missing
-                  {missing.length ? (
-                    <Badge className="ml-1 h-5 px-1.5" variant="destructive">
-                      {missing.length}
-                    </Badge>
-                  ) : null}
-                </TabsTrigger>
-              </TabsList>
-            </div>
-
-            <TabsContent
-              value="search"
-              className="mt-0 flex min-h-0 flex-1 flex-col data-[hidden]:hidden"
-            >
-              <div className="shrink-0 space-y-2 border-b p-3">
-                <div className="relative min-w-0">
-                  <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                  <Input
-                    className="pl-8"
-                    placeholder="Search cards…"
-                    value={q}
-                    onValueChange={setQ}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <OwnershipToggle
-                    value={searchOwnership}
-                    onChange={setSearchOwnership}
-                    className="min-w-0 flex-1 [&>button]:flex-1"
-                  />
-                  <CardFilterSheet
-                    value={filters}
-                    onApply={setFilters}
-                    sets={sets}
-                  />
-                </div>
-                {filtersOn ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                      {filterCount} active
-                    </span>
-                    <button
-                      type="button"
-                      className="text-[10px] font-medium text-primary hover:underline"
-                      onClick={() => setFilters(EMPTY_CARD_FILTERS)}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                ) : null}
-                {debouncedQ.trim().length >= 2 || filtersOn ? (
-                  <p className="text-xs text-muted-foreground">
-                    {isFetching
-                      ? "Searching…"
-                      : `${catalog?.length ?? 0} cards found`}
-                  </p>
-                ) : null}
-              </div>
-
-              <ScrollArea className="min-h-0 flex-1">
-                <div className="p-3">
-                  {isFetching && !(catalog?.length) ? (
-                    <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" />
-                      Searching…
-                    </div>
-                  ) : catalog && catalog.length > 0 ? (
-                    <div className="grid grid-cols-3 gap-2">
-                      {catalog.map((card) => {
-                        const owned = ownedMap?.get(card.id) ?? 0;
-                        const inDeck = deckQtyByCard.get(card.id) ?? 0;
-                        return (
-                          <button
-                            key={card.id}
-                            type="button"
-                            onClick={() => bump(card.id, 1, card, true)}
-                            className={cn(
-                              "group relative overflow-hidden rounded-md border bg-background text-left transition hover:border-primary/60",
-                              owned === 0 && "opacity-50 grayscale",
-                            )}
-                          >
-                            <div className="relative aspect-[245/342] bg-muted/30">
-                              {card.image_small ? (
-                                <Image
-                                  src={card.image_small}
-                                  alt={card.name}
-                                  fill
-                                  sizes="120px"
-                                  className="object-cover"
-                                  unoptimized
-                                />
-                              ) : null}
-                              {inDeck > 0 ? (
-                                <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground shadow">
-                                  {inDeck}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="line-clamp-1 px-1.5 py-1 text-[10px] font-medium">
-                              {card.name}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="py-16 text-center text-sm text-muted-foreground">
-                      Type a name or apply filters to search TCGdex.
-                    </p>
-                  )}
-                </div>
-              </ScrollArea>
-            </TabsContent>
-
-            <TabsContent value="missing" className="mt-0 min-h-0 flex-1 overflow-auto p-3">
-              {missing.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">
-                  You own everything in this deck.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {missing.map((item) => (
-                    <li
-                      key={item.cardId}
-                      className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2 py-2 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">{item.name}</div>
-                        <div className="text-[10px] text-muted-foreground">
-                          {item.setLabel} {item.number} · own {item.owned}
-                        </div>
-                      </div>
-                      <Badge variant="destructive">need {item.needed}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </TabsContent>
-          </Tabs>
+        {/* RIGHT: search sidebar (desktop) */}
+        <aside className="hidden min-h-0 flex-col bg-card lg:flex">
+          <DeckSearchPanel
+            q={q}
+            setQ={setQ}
+            filters={filters}
+            setFilters={setFilters}
+            searchOwnership={searchOwnership}
+            setSearchOwnership={setSearchOwnership}
+            sets={sets}
+            debouncedQ={debouncedQ}
+            filtersOn={filtersOn}
+            filterCount={filterCount}
+            isFetching={isFetching}
+            catalog={catalog}
+            deckQtyByCard={deckQtyByCard}
+            ownedMap={ownedMap}
+            missing={missing}
+            onAddCard={(card) => bump(card.id, 1, card, true)}
+            headerActions={
+              <>
+                <CardFilterSheet value={filters} onApply={setFilters} sets={sets} />
+                <DeckViewToggle value={deckView} onChange={setDeckView} />
+              </>
+            }
+          />
         </aside>
       </div>
+
+      {!mobileSearchOpen ? (
+        <Button
+          type="button"
+          size="icon-lg"
+          className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-14 rounded-full shadow-lg lg:hidden"
+          aria-label="Search cards to add"
+          onClick={() => setMobileSearchOpen(true)}
+        >
+          <Search className="size-6" />
+        </Button>
+      ) : null}
+
+      <Sheet open={mobileSearchOpen} onOpenChange={setMobileSearchOpen}>
+        <SheetContent
+          side="bottom"
+          className="inset-x-0 top-0 flex h-dvh max-h-dvh flex-col gap-0 rounded-none border-0 bg-background p-0 data-[side=bottom]:!h-dvh"
+        >
+          <SheetHeader className="shrink-0 border-b px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-left">
+            <SheetTitle>Add cards</SheetTitle>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]">
+            <DeckSearchPanel
+              q={q}
+              setQ={setQ}
+              filters={filters}
+              setFilters={setFilters}
+              searchOwnership={searchOwnership}
+              setSearchOwnership={setSearchOwnership}
+              sets={sets}
+              debouncedQ={debouncedQ}
+              filtersOn={filtersOn}
+              filterCount={filterCount}
+              isFetching={isFetching}
+              catalog={catalog}
+              deckQtyByCard={deckQtyByCard}
+              ownedMap={ownedMap}
+              missing={missing}
+              onAddCard={(card) => bump(card.id, 1, card, true)}
+              searchAutoFocus
+              nativeScroll
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       <CoverPickerDialog
         open={coverOpen}

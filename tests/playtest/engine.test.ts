@@ -20,6 +20,8 @@ import {
   setDamage,
   shuffle,
   startGame,
+  shuffleHandIntoDeckAndDraw,
+  putHandOnBottomAndDraw,
   toggleMarker,
   tryMoveCard,
 } from "../../src/lib/playtest/engine";
@@ -455,4 +457,100 @@ test("supporters and items cannot attach to a Pokemon", () => {
   assert.equal(blocked.state.zones.active[0]?.attached.length, 0);
   state = attachCard(state, energy.instanceId, basic.instanceId);
   assert.equal(state.zones.active[0]?.attached[0]?.instanceId, energy.instanceId);
+});
+
+test("play area rejects Pokemon, tools, and Energy, and accepts Item cards", () => {
+  const deck = [
+    row(
+      card({
+        id: "dreepy",
+        name: "Dreepy",
+        supertype: "Pokémon",
+        subtypes: ["Basic"],
+      }),
+      20,
+    ),
+    row(
+      card({
+        id: "balloon",
+        name: "Air Balloon",
+        supertype: "Trainer",
+        subtypes: ["Pokémon Tool", "Item"],
+      }),
+      8,
+    ),
+    row(
+      card({
+        id: "energy",
+        name: "Basic Fire Energy",
+        supertype: "Energy",
+        subtypes: ["Basic"],
+      }),
+      8,
+    ),
+    row(
+      card({
+        id: "ultra",
+        name: "Ultra Ball",
+        supertype: "Trainer",
+        subtypes: ["Item"],
+      }),
+      24,
+    ),
+  ];
+  const state = startGame(deck, () => 0.2);
+  const basic = [...state.zones.hand, ...state.zones.deck].find((item) => isBasicPokemon(item.card));
+  const tool = [...state.zones.hand, ...state.zones.deck].find((item) => item.card.id === "balloon");
+  const energy = [...state.zones.hand, ...state.zones.deck].find((item) => item.card.id === "energy");
+  const item = [...state.zones.hand, ...state.zones.deck].find((item) => item.card.id === "ultra");
+  assert.ok(basic && tool && energy && item);
+
+  const pokemonAttempt = tryMoveCard(state, basic.instanceId, "table");
+  assert.equal(pokemonAttempt.error, "Pokémon go in Active or on the Bench.");
+  assert.equal(pokemonAttempt.state.zones.table.length, 0);
+
+  const toolAttempt = tryMoveCard(state, tool.instanceId, "table");
+  assert.equal(toolAttempt.error, "Attach a Pokémon Tool to a Pokémon.");
+  assert.equal(toolAttempt.state.zones.table.length, 0);
+
+  const energyAttempt = tryMoveCard(state, energy.instanceId, "table");
+  assert.equal(energyAttempt.error, "Attach Energy to a Pokémon.");
+  assert.equal(energyAttempt.state.zones.table.length, 0);
+
+  const itemAttempt = tryMoveCard(state, item.instanceId, "table");
+  assert.equal(itemAttempt.error, undefined);
+  assert.equal(itemAttempt.state.zones.table[0]?.instanceId, item.instanceId);
+});
+
+test("shuffleHandIntoDeckAndDraw recycles the hand then draws", () => {
+  const started = startGame(sampleDeck(), () => 0.4);
+  const handIds = started.zones.hand.map((item) => item.instanceId);
+  const next = shuffleHandIntoDeckAndDraw(started, 5, sequence([0.2, 0.8, 0.1, 0.6]));
+  assert.equal(next.zones.hand.length, 5);
+  assert.equal(next.zones.deck.length, 49);
+  assert.equal(next.zones.prizes.length, 6);
+  const pool = [...next.zones.hand, ...next.zones.deck].map((item) => item.instanceId);
+  for (const id of handIds) assert.equal(pool.includes(id), true);
+});
+
+test("putHandOnBottomAndDraw parks the shuffled hand under the remaining deck", () => {
+  const started = startGame(sampleDeck(), () => 0.3);
+  const handIds = started.zones.hand.map((item) => item.instanceId);
+  const next = putHandOnBottomAndDraw(started, 4, sequence([0.9, 0.1, 0.4]));
+  assert.equal(next.zones.hand.length, 4);
+  assert.equal(next.zones.deck.length, 50);
+  const bottom = next.zones.deck.slice(-7).map((item) => item.instanceId);
+  assert.deepEqual([...bottom].sort(), [...handIds].sort());
+  assert.equal(next.zones.deck.slice(-7).every((item) => item.faceDown), true);
+});
+
+test("shuffleHandIntoDeckAndDraw with an empty hand still draws", () => {
+  let state = startGame(sampleDeck(), () => 0.5);
+  for (const card of [...state.zones.hand]) {
+    state = moveCard(state, card.instanceId, "discard");
+  }
+  assert.equal(state.zones.hand.length, 0);
+  const next = shuffleHandIntoDeckAndDraw(state, 3, () => 0.2);
+  assert.equal(next.zones.hand.length, 3);
+  assert.equal(next.zones.deck.length, 44);
 });

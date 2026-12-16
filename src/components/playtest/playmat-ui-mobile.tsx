@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import Image from "next/image";
 import { Layers, Trash2 } from "lucide-react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 
 const LONG_PRESS_MS = 420;
 const LONG_PRESS_MOVE = 8;
+const TAP_MOVE = 8;
+export const HOLD_TO_DRAG_MS = 180;
 
 function menuEvent(clientX: number, clientY: number): MouseEvent {
   return {
@@ -119,15 +121,74 @@ export function PokeballMark({ className }: { className?: string }) {
   );
 }
 
+function CardArtLoader() {
+  return (
+    <span className="absolute inset-0 z-10 flex items-center justify-center bg-[#111827]">
+      <span className="size-[28%] max-h-5 min-h-3 animate-spin rounded-full border-2 border-[#FF275E]/25 border-t-[#FF275E]" />
+    </span>
+  );
+}
+
+function CardArt({
+  src,
+  alt,
+  cover,
+  sizes,
+}: {
+  src: string;
+  alt: string;
+  cover?: boolean;
+  sizes: string;
+}) {
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const node = imgRef.current;
+    if (!node?.complete) return;
+    setStatus(node.naturalWidth > 0 ? "ready" : "error");
+  }, [src]);
+
+  if (status === "error") {
+    return (
+      <span className="flex h-full w-full items-center justify-center p-1 text-center text-[9px] leading-tight text-white">
+        {alt || "Card"}
+      </span>
+    );
+  }
+
+  return (
+    <>
+      {status === "loading" ? <CardArtLoader /> : null}
+      <Image
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        loading="eager"
+        unoptimized
+        onLoad={() => setStatus("ready")}
+        onError={() => setStatus("error")}
+        className={cn(
+          "pointer-events-none transition-opacity duration-150",
+          cover ? "object-cover" : "object-contain",
+          status === "ready" ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </>
+  );
+}
+
 export function CardBack({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "pointer-events-none relative block aspect-[245/342] overflow-hidden rounded-[7px] shadow-[0_8px_18px_rgba(0,0,0,0.45)] ring-1 ring-[#FF275E]/35",
+        "pointer-events-none relative block aspect-[245/342] overflow-hidden rounded-[7px] bg-[#111827] shadow-[0_8px_18px_rgba(0,0,0,0.45)] ring-1 ring-[#FF275E]/35",
         className,
       )}
     >
-      <Image src="/nightjoker/card-back.jpg" alt="" fill sizes="120px" className="pointer-events-none object-cover" />
+      <CardArt key="/nightjoker/card-back.jpg" src="/nightjoker/card-back.jpg" alt="" cover sizes="120px" />
     </span>
   );
 }
@@ -143,7 +204,7 @@ export function CardFace({ card, className }: { card: PlayCard; className?: stri
           className,
         )}
       >
-        <Image src={image} alt={card.card.name} fill sizes="180px" className="pointer-events-none object-contain" unoptimized />
+        <CardArt key={image} src={image} alt={card.card.name} sizes="180px" />
       </span>
     );
   }
@@ -182,7 +243,7 @@ function AttachmentTray({ card }: { card: PlayCard }) {
               isTool(attached.card) ? "ring-[#00DDF5]/80" : "ring-white/40",
             )}
           >
-            <Image src={image} alt={attached.card.name} fill sizes="20px" className="pointer-events-none object-contain" unoptimized />
+            <CardArt key={image} src={image} alt={attached.card.name} sizes="20px" />
           </span>
         ) : (
           <span key={attached.instanceId} className="rounded bg-black/80 px-1 text-[8px] text-white">
@@ -221,10 +282,13 @@ export function PlayCardView({
     id: `card:${card.instanceId}`,
     disabled: !droppable,
   });
-  const longPress = useLongPress(onMenu);
+  const tapRef = useRef<{ x: number; y: number; at: number; moved: boolean } | null>(null);
+  const draggedRef = useRef(false);
   const style = transform
     ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
     : undefined;
+
+  if (isDragging) draggedRef.current = true;
 
   return (
     <button
@@ -243,7 +307,14 @@ export function PlayCardView({
       )}
       onClick={(event) => {
         event.stopPropagation();
-        if (longPress.consumeClick()) return;
+        const tap = tapRef.current;
+        const held = tap ? Date.now() - tap.at >= HOLD_TO_DRAG_MS : false;
+        const moved = tap?.moved ?? false;
+        tapRef.current = null;
+        if (draggedRef.current || isDragging || held || moved) {
+          draggedRef.current = false;
+          return;
+        }
         onSelect();
       }}
       onDoubleClick={
@@ -260,14 +331,23 @@ export function PlayCardView({
       {...attributes}
       onPointerDown={(event) => {
         event.stopPropagation();
+        draggedRef.current = false;
+        tapRef.current = { x: event.clientX, y: event.clientY, at: Date.now(), moved: false };
         listeners?.onPointerDown?.(event);
-        longPress.onPointerDown(event);
       }}
-      onPointerMove={longPress.onPointerMove}
-      onPointerUp={longPress.onPointerUp}
-      onPointerCancel={longPress.onPointerCancel}
+      onPointerMove={(event) => {
+        const tap = tapRef.current;
+        if (!tap || tap.moved) return;
+        const dx = event.clientX - tap.x;
+        const dy = event.clientY - tap.y;
+        if (dx * dx + dy * dy > TAP_MOVE * TAP_MOVE) tap.moved = true;
+      }}
+      onPointerCancel={() => {
+        tapRef.current = null;
+        draggedRef.current = false;
+      }}
     >
-      <CardFace card={card} />
+      <CardFace card={card} className="h-full w-full" />
       {card.damage > 0 ? (
         <span className="absolute -top-1 -left-1 rounded bg-[#FF275E] px-1 text-[10px] font-bold text-white shadow">
           {card.damage}
@@ -286,6 +366,7 @@ export function ZoneSlot({
   label,
   accent = "plain",
   brackets,
+  bare,
   className,
   children,
   onMenu,
@@ -296,6 +377,7 @@ export function ZoneSlot({
   hint?: string;
   accent?: "magenta" | "cyan" | "plain";
   brackets?: boolean;
+  bare?: boolean;
   className?: string;
   children?: ReactNode;
   onMenu?: (event: MouseEvent) => void;
@@ -307,11 +389,12 @@ export function ZoneSlot({
     <div
       ref={setNodeRef}
       className={cn(
-        "relative flex flex-col items-center justify-center rounded-[12px] border bg-[#080D18]/38 p-0",
-        accent === "magenta" && "border-[#FF275E] shadow-[0_0_18px_rgba(255,39,94,0.38)]",
-        accent === "cyan" && "border-[#00E5FF]/80 shadow-[0_0_14px_rgba(0,229,255,0.18)]",
-        accent === "plain" && "border-white/70",
-        isOver && "ring-2 ring-[#00E5FF]",
+        "relative flex flex-col items-center justify-center p-0",
+        !bare && "rounded-[12px] border bg-[#080D18]/38",
+        !bare && accent === "magenta" && "border-[#FF275E] shadow-[0_0_18px_rgba(255,39,94,0.38)]",
+        !bare && accent === "cyan" && "border-[#00E5FF]/80 shadow-[0_0_14px_rgba(0,229,255,0.18)]",
+        !bare && accent === "plain" && "border-white/70",
+        isOver && "ring-2 ring-[#00E5FF] shadow-[0_0_18px_rgba(0,229,255,0.45)]",
         className,
       )}
       onContextMenu={onMenu}
@@ -354,13 +437,13 @@ export function EmptySlotMark({
   icon?: "pokeball" | "stadium" | "deck" | "discard";
 }) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-1.5 px-1 text-white">
+    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-1 px-1 text-white">
       {icon === "deck" ? (
-        <Layers className="size-6 text-white/90" />
+        <Layers className="size-5 text-white/90" />
       ) : icon === "discard" ? (
-        <Trash2 className="size-6 text-white/90" />
+        <Trash2 className="size-5 text-white/90" />
       ) : icon === "stadium" ? (
-        <span className="relative h-5 w-8 rounded-sm border border-white/80">
+        <span className="relative h-4 w-7 rounded-[3px] border border-white/80">
           <span className="absolute inset-x-1 top-1/2 h-px bg-white/70" />
         </span>
       ) : (

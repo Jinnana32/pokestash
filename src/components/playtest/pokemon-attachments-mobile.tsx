@@ -151,17 +151,15 @@ export function ToolAttachmentCard({
   density,
   selected,
   tool = true,
-  onInspect,
   onMenu,
 }: {
   card: PlayCard;
   density: Density;
   selected: boolean;
   tool?: boolean;
-  onInspect: () => void;
+  onInspect?: () => void;
   onMenu: (event: MouseEvent) => void;
 }) {
-  const longPress = useLongPress(onMenu);
   return (
     <button
       type="button"
@@ -174,17 +172,12 @@ export function ToolAttachmentCard({
       )}
       onClick={(event) => {
         event.stopPropagation();
-        if (longPress.consumeClick()) return;
-        onInspect();
+        onMenu(event);
       }}
       onContextMenu={(event) => onMenu(event)}
       onPointerDown={(event) => {
         event.stopPropagation();
-        longPress.onPointerDown(event);
       }}
-      onPointerMove={longPress.onPointerMove}
-      onPointerUp={longPress.onPointerUp}
-      onPointerCancel={longPress.onPointerCancel}
     >
       <CardFace card={card} className="w-full rounded-[4px] shadow-none ring-0" />
     </button>

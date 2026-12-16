@@ -12,14 +12,17 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { Loader2, MoreHorizontal, Shuffle } from "lucide-react";
+import { Home, Loader2, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import { CardDetailsDialog } from "@/components/deck-builder/card-details-dialog";
+import { CoinFlipDialog } from "@/components/playtest/coin-flip-dialog";
+import { PlayGuideDialog } from "@/components/playtest/play-guide-dialog";
 import { PlayDeckSwitcher } from "@/components/playtest/play-deck-switcher";
 import {
   CardFace,
   EmptySlotMark,
+  HOLD_TO_DRAG_MS,
   NightJokerBrand,
   PlayCardView,
   ZoneSlot,
@@ -60,26 +63,25 @@ import {
   isEnergy,
   isPokemon,
   isTool,
+  tableMoveError,
   flipCard,
   flipCoin,
   getCard,
   locateCard,
   moveToTopOrBottom,
   moveTop,
-  mulligan,
-  nextTurn,
   peekDeck,
   resetGame,
   returnPokemonDiscardRest,
   setDamage,
   shuffleDeck,
+  shuffleHandIntoDeckAndDraw,
+  putHandOnBottomAndDraw,
   shuffleIntoDeck,
   sortCards,
   startGame,
   switchWithTopOfDeck,
-  toggleGx,
   toggleMarker,
-  toggleVstar,
   tryAttachCard,
   tryMoveCard,
 } from "@/lib/playtest/engine";
@@ -168,13 +170,18 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
   const [promptValue, setPromptValue] = useState("1");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pending, setPending] = useState<"attach" | "evolve" | null>(null);
+  const [handDiscardRemaining, setHandDiscardRemaining] = useState<number | null>(null);
   const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
   const [bootId, setBootId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [showPrizes, setShowPrizes] = useState(false);
+  const [prizeModalOpen, setPrizeModalOpen] = useState(false);
+  const [coinFlipOpen, setCoinFlipOpen] = useState(false);
+  const [coinFlipKey, setCoinFlipKey] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [trainerTypes, setTrainerTypes] = useState<Record<string, string> | null>(null);
   const [loadedDeckId, setLoadedDeckId] = useState(deckId);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: 160, tolerance: 8 } }));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { delay: HOLD_TO_DRAG_MS, tolerance: 8 } }));
   const handScrollRef = useRef<HTMLDivElement>(null);
   const handPanRef = useRef<{ x: number; y: number; left: number; axis: "x" | "y" | null } | null>(null);
   const handDidPanRef = useRef(false);
@@ -229,6 +236,10 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
     setViewer(null);
     setMenu(null);
     setShowPrizes(false);
+    setPrizeModalOpen(false);
+    setHandDiscardRemaining(null);
+    setCoinFlipOpen(false);
+    setGuideOpen(false);
     setDetailsCard(null);
     setDragId(null);
   } else if (isClient && playRows && bootId !== deckId) {
@@ -260,6 +271,17 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
     setPending(null);
     setViewer(null);
     setShowPrizes(false);
+    setPrizeModalOpen(false);
+    setHandDiscardRemaining(null);
+    setCoinFlipOpen(false);
+    setGuideOpen(false);
+  }
+
+  function runCoinFlip() {
+    if (!state) return;
+    apply(flipCoin(state));
+    setCoinFlipKey((current) => current + 1);
+    setCoinFlipOpen(true);
   }
 
   function openMenu(event: MouseEvent, next: MenuState) {
@@ -370,7 +392,11 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
       { label: "To Bottom of Deck", shortcut: "m", onSelect: () => apply(moveToTopOrBottom(state!, card.instanceId, "bottom")) },
       { label: "To Lost Zone", shortcut: "l", onSelect: () => applyMove(card.instanceId, "lostZone") },
       { label: "To Prizes", shortcut: "p", onSelect: () => applyMove(card.instanceId, "prizes") },
-      { label: "To Table", shortcut: "x", onSelect: () => applyMove(card.instanceId, "table") },
+    );
+    if (!tableMoveError(card.card)) {
+      items.push({ label: "To Table", shortcut: "x", onSelect: () => applyMove(card.instanceId, "table") });
+    }
+    items.push(
       {
         label: "Attach",
         shortcut: "q",
@@ -416,6 +442,69 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
     });
   }
 
+  function tapCard(card: PlayCard, zone = zoneOf(card.instanceId)) {
+    if (handDiscardRemaining && zone === "hand") {
+      discardFromHand(card.instanceId);
+      return;
+    }
+    cardMenu(
+      { preventDefault() {}, stopPropagation() {}, clientX: 0, clientY: 0 } as MouseEvent,
+      card,
+      zone,
+    );
+  }
+
+  function discardFromHand(instanceId: string) {
+    if (!state || handDiscardRemaining == null || handDiscardRemaining <= 0) return;
+    if (!state.zones.hand.some((card) => card.instanceId === instanceId)) return;
+    const result = tryMoveCard(state, instanceId, "discard");
+    if (result.error) {
+      toast.error(result.error);
+      return;
+    }
+    setState(result.state);
+    setMenu(null);
+    const leftToDiscard = handDiscardRemaining - 1;
+    if (leftToDiscard <= 0 || result.state.zones.hand.length <= 0) setHandDiscardRemaining(null);
+    else setHandDiscardRemaining(leftToDiscard);
+  }
+
+  function handMenu(event: MouseEvent) {
+    if (!state) return;
+    openMenu(event, {
+      x: 0,
+      y: 0,
+      title: "Hand",
+      items: [
+        {
+          label: "Shuffle Hand Into Deck, Draw X",
+          onSelect: () =>
+            askNumber("Shuffle Hand Into Deck, Draw X", "Cards", (value) => {
+              setHandDiscardRemaining(null);
+              apply(shuffleHandIntoDeckAndDraw(state, value));
+            }),
+        },
+        {
+          label: "Put Hand on Bottom, Draw X",
+          onSelect: () =>
+            askNumber("Put Hand on Bottom, Draw X", "Cards", (value) => {
+              setHandDiscardRemaining(null);
+              apply(putHandOnBottomAndDraw(state, value));
+            }),
+        },
+        {
+          label: "Discard N from Hand",
+          onSelect: () =>
+            askNumber("Discard N from Hand", "Cards", (value) => {
+              const count = Math.max(0, Math.floor(value));
+              if (!count || !state.zones.hand.length) return;
+              setHandDiscardRemaining(count);
+            }),
+        },
+      ],
+    });
+  }
+
   function deckMenu(event: MouseEvent) {
     if (!state) return;
     openMenu(event, {
@@ -457,29 +546,25 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
   }
 
   function zoneMenu(event: MouseEvent, title: string, zone: ZoneId) {
-    const items: MenuItem[] = [
-      {
-        label: "View All",
-        onSelect: () => {
-          setViewer({ title, kind: "zone", zone });
-          setMenu(null);
-        },
-      },
-    ];
     if (zone === "prizes") {
-      items.unshift({
-        label: showPrizes ? "Hide Prizes" : "Show Prizes",
-        onSelect: () => {
-          setShowPrizes((current) => !current);
-          setMenu(null);
-        },
-      });
+      event.preventDefault();
+      event.stopPropagation();
+      setPrizeModalOpen(true);
+      return;
     }
     openMenu(event, {
       x: 0,
       y: 0,
       title,
-      items,
+      items: [
+        {
+          label: "View All",
+          onSelect: () => {
+            setViewer({ title, kind: "zone", zone });
+            setMenu(null);
+          },
+        },
+      ],
     });
   }
 
@@ -535,9 +620,13 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
         setMenu(null);
         setViewer(null);
         setPending(null);
+        setPrizeModalOpen(false);
+        setHandDiscardRemaining(null);
+        setCoinFlipOpen(false);
+        setGuideOpen(false);
         return;
       }
-      if (viewer || prompt || detailsCard) return;
+      if (viewer || prompt || detailsCard || prizeModalOpen || handDiscardRemaining || coinFlipOpen || guideOpen) return;
       if (event.key === "s" && !selectedId) {
         event.preventDefault();
         apply(shuffleDeck(state));
@@ -584,7 +673,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state, selectedId, viewer, prompt, detailsCard, applyMove]);
+  }, [state, selectedId, viewer, prompt, detailsCard, prizeModalOpen, handDiscardRemaining, coinFlipOpen, guideOpen, applyMove]);
 
   const viewerCards = useMemo(() => {
     if (!viewer || !state) return [];
@@ -676,458 +765,437 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#080D18] text-white">
-        <div className="flex shrink-0 flex-col gap-1.5 border-b border-[#FF275E]/25 bg-[#0B1220] px-2 py-1.5">
+        <div className="flex shrink-0 flex-col gap-2 bg-[#080D18] px-2.5 pt-[max(0.45rem,env(safe-area-inset-top))] pb-1.5">
           <div className="flex items-center gap-2">
             <NightJokerBrand compact />
             <div className="ml-auto flex items-center gap-1.5">
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label="Shuffle deck"
-                className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
-                onClick={() => apply(shuffleDeck(state))}
+              <Link
+                href={`/decks/${deck.id}`}
+                aria-label="Back to deck"
+                className="inline-flex size-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
               >
-                <Shuffle className="size-3.5" />
-              </Button>
+                <Home className="size-3.5" />
+              </Link>
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label="More actions"
-                  className="inline-flex size-7 items-center justify-center rounded-md border border-white/20 text-white hover:bg-white/10"
+                  className="inline-flex size-7 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
                 >
                   <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="z-[80] border-0 bg-[#0B1220] text-white ring-1 ring-[#FF275E]/30"
-            >
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  className="text-white focus:bg-white/10 focus:text-white"
-                  onClick={() => {
-                    apply(mulligan(state));
-                    setSelectedId(null);
-                    setPending(null);
-                    setShowPrizes(false);
-                  }}
+                <DropdownMenuContent
+                  align="end"
+                  className="z-[80] border-0 bg-[#0B1220] text-white ring-1 ring-[#FF275E]/30"
                 >
-                  Mulligan
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-white focus:bg-white/10 focus:text-white"
-                  onClick={() => apply(toggleVstar(state))}
-                >
-                  {state.vstarUsed ? "VSTAR used" : "VSTAR Power"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-white focus:bg-white/10 focus:text-white"
-                  onClick={() => apply(toggleGx(state))}
-                >
-                  {state.gxUsed ? "GX used" : "GX Attack"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-white focus:bg-white/10 focus:text-white"
-                  onClick={() => apply(flipCoin(state))}
-                >
-                  Flip Coin
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="text-white focus:bg-white/10 focus:text-white"
-                  render={<Link href={`/decks/${deck.id}`} />}
-                >
-                  Back to Deck
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      className="text-white focus:bg-white/10 focus:text-white"
+                      onClick={() => setGuideOpen(true)}
+                    >
+                      Guide
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="text-white focus:bg-white/10 focus:text-white"
+                      onClick={runCoinFlip}
+                    >
+                      Flip Coin
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
-          <PlayDeckSwitcher currentDeckId={deck.id} currentDeckName={deck.name} />
-        </div>
+          <div className="flex justify-center [&_[aria-label='Switch_deck']]:ml-0 [&_[aria-label='Switch_deck']]:max-w-full">
+            <PlayDeckSwitcher currentDeckId={deck.id} currentDeckName={deck.name} />
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#FF275E]/20 bg-[#0B1220] px-2 py-1.5">
-          <Button size="sm" className="h-8 bg-[#FF275E] px-2.5 text-white hover:bg-[#FF275E]/85" onClick={startFresh}>
-            New Game
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 border-white/20 bg-transparent px-2.5 text-white hover:bg-white/10 hover:text-white"
-            onClick={() => apply(draw(state, 1))}
-          >
-            Draw
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 border-white/20 bg-transparent px-2.5 text-white hover:bg-white/10 hover:text-white"
-            onClick={() => {
-              apply(resetGame(state));
-              setSelectedId(null);
-              setPending(null);
-              setShowPrizes(false);
-            }}
-          >
-            Reset
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 border-white/20 bg-transparent px-2.5 text-white hover:bg-white/10 hover:text-white"
-            onClick={() => apply(nextTurn(state))}
-          >
-            Turn {state.turn}
-          </Button>
-          {state.coin ? <span className="shrink-0 text-[11px] font-medium capitalize text-[#A6B0C2]">{state.coin}</span> : null}
-          {state.mulligans > 0 ? (
-            <span className="shrink-0 text-[11px] font-medium text-[#A6B0C2]">
-              {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
-            </span>
-          ) : null}
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <Button size="sm" className="h-8 rounded-full bg-[#FF275E] px-3 text-white hover:bg-[#FF275E]/85" onClick={startFresh}>
+              New Hand
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
+              onClick={() => apply(draw(state, 1))}
+            >
+              Draw
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
+              onClick={() => apply(shuffleDeck(state))}
+            >
+              Shuffle
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full border-white/20 bg-transparent px-3 text-white hover:bg-white/10 hover:text-white"
+              onClick={() => {
+                apply(resetGame(state));
+                setSelectedId(null);
+                setPending(null);
+                setShowPrizes(false);
+                setPrizeModalOpen(false);
+                setHandDiscardRemaining(null);
+                setCoinFlipOpen(false);
+                setGuideOpen(false);
+              }}
+            >
+              Reset
+            </Button>
+            {state.coin ? <span className="shrink-0 text-[11px] font-medium capitalize text-[#A6B0C2]">{state.coin}</span> : null}
+            {state.mulligans > 0 ? (
+              <span className="shrink-0 text-[11px] font-medium text-[#A6B0C2]">
+                {state.mulligans} mulligan{state.mulligans === 1 ? "" : "s"}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         {pending ? (
           <div className="border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
             Tap a Pokémon in Active or Bench to {pending}.
           </div>
+        ) : handDiscardRemaining ? (
+          <div className="border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
+            Tap {handDiscardRemaining} card{handDiscardRemaining === 1 ? "" : "s"} in your hand to discard.
+          </div>
         ) : null}
 
-        <div className="flex min-h-0 flex-1 flex-col px-1.5 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
-          <div className="relative min-h-0 flex-1 overflow-hidden rounded-[22px] border border-[#FF275E]/75 shadow-[0_0_22px_rgba(255,39,94,0.28)]">
-            <Image src="/nightjoker/playmat-bg.jpg" alt="" fill sizes="430px" className="pointer-events-none object-cover object-center" priority />
-            <div className="pointer-events-none absolute inset-0 bg-[#080D18]/22" />
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <Image
+            src="/nightjoker/playmat-bg.jpg"
+            alt=""
+            fill
+            sizes="430px"
+            className="pointer-events-none object-cover object-[68%_58%]"
+            priority
+          />
+          <div className="pointer-events-none absolute inset-0 bg-[#080D18]/18" />
 
-            <div className="relative z-10 flex h-full min-h-0 flex-col px-1.5 pt-2 pb-1.5">
-              <div className="relative min-h-[214px] shrink-0">
+          <div className="relative z-10 flex h-full min-h-0 flex-col px-1.5 pt-1 pb-0.5">
+            <div className="mt-3 grid min-h-0 w-full flex-1 grid-cols-[minmax(72px,22%)_minmax(0,1fr)_minmax(72px,22%)] grid-rows-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-2 px-0.5">
+              <div className="flex justify-center">
                 <ZoneSlot
-                  id="prizes"
-                  accent="plain"
-                  className="absolute top-0 left-0 z-10 w-[46px] justify-start gap-1 border-0 bg-transparent p-0 shadow-none"
-                  onMenu={(event) => zoneMenu(event, "Prizes", "prizes")}
+                  id="stadium"
+                  bare
+                  brackets={!stadium}
+                  className="aspect-[5/7] w-[72%] max-w-[64px] overflow-visible"
+                  onMenu={(event) => zoneMenu(event, "Stadium", "stadium")}
                 >
-                  <div className="flex w-full shrink-0 flex-col items-center">
-                    <p className="text-center text-[8px] font-semibold tracking-[0.16em] text-white">
-                      PRIZES
-                    </p>
-                    <p className="text-[10px] font-bold text-white">{prizeCount}</p>
-                    <button
-                      type="button"
-                      className="text-[8px] font-semibold tracking-[0.12em] text-[#FFD0DC] uppercase"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setShowPrizes((current) => !current);
+                  {stadium ? (
+                    <PlayCardView
+                      card={stadium}
+                      className="h-full w-full"
+                      selected={selectedId === stadium.instanceId}
+                      onSelect={() => tapCard(stadium, "stadium")}
+                      onMenu={(event) => cardMenu(event, stadium, "stadium")}
+                      onDoubleClick={(event) => cardMenu(event, stadium, "stadium")}
+                    />
+                  ) : (
+                    <EmptySlotMark icon="stadium" label="Stadium" />
+                  )}
+                </ZoneSlot>
+              </div>
+
+              <div className="flex justify-center">
+                <ZoneSlot
+                  id="active"
+                  accent="magenta"
+                  className="aspect-[5/7] w-full max-w-[118px] overflow-visible rounded-[14px] bg-[#080D18]/16 p-0"
+                  onMenu={(event) => zoneMenu(event, "Active", "active")}
+                >
+                  {active ? (
+                    <PokemonCardStack
+                      card={active}
+                      density="active"
+                      droppable
+                      cardClassName="h-full w-full"
+                      selected={selectedId === active.instanceId}
+                      selectedId={selectedId}
+                      onSelect={() => {
+                        if (resolveTarget(active.instanceId)) return;
+                        tapCard(active, "active");
                       }}
-                    >
-                      {showPrizes ? "Hide" : "Show"}
-                    </button>
-                  </div>
-                  <div
-                    className="relative mx-auto w-[42px] rounded-[10px] border border-[#FF275E]/80 bg-[#080D18]/28 p-[3px] shadow-[0_0_12px_rgba(255,39,94,0.28)]"
-                    style={{ height: state.zones.prizes.length ? 58 + Math.max(0, state.zones.prizes.length - 1) * (showPrizes ? 16 : 5) : 58 }}
-                  >
-                    {state.zones.prizes.length ? (
-                      state.zones.prizes.map((card, index) => {
+                      onMenu={(event, card) => cardMenu(event, card, "active")}
+                      onDoubleClick={(event, card) => cardMenu(event, card, "active")}
+                      onInspect={(card) => setDetailsCard(card.card)}
+                      onOpenEvolution={() =>
+                        setViewer({ title: `${active.card.name} evolution`, kind: "evolution", instanceId: active.instanceId })
+                      }
+                      onOpenEnergy={() =>
+                        setViewer({ title: `${active.card.name} Energy`, kind: "energy", instanceId: active.instanceId })
+                      }
+                    />
+                  ) : (
+                    <EmptySlotMark label="Active" />
+                  )}
+                </ZoneSlot>
+              </div>
+
+              <div aria-hidden className="min-h-0" />
+
+              <ZoneSlot
+                id="prizes"
+                bare
+                className="w-full max-w-[78px] justify-start justify-self-center"
+                onMenu={(event) => zoneMenu(event, "Prizes", "prizes")}
+                onClick={() => setPrizeModalOpen(true)}
+              >
+                <div className="relative w-full shrink-0">
+                  {state.zones.prizes.length ? (
+                    <>
+                      <div
+                        className="invisible aspect-[245/342] w-full"
+                        style={{ marginBottom: (state.zones.prizes.length - 1) * 20 }}
+                      />
+                      {state.zones.prizes.map((card, index) => {
                         const prize = { ...card, faceDown: showPrizes ? false : card.faceDown };
-                        const peek = showPrizes ? 16 : 5;
                         return (
                           <div
                             key={card.instanceId}
-                            className="absolute left-[3px] w-[36px]"
-                            style={{ top: 3 + index * peek, zIndex: index + 1 }}
+                            className="absolute left-0 w-full"
+                            style={{
+                              top: index * 20,
+                              zIndex: state.zones.prizes.length - index,
+                            }}
                           >
                             <PlayCardView
                               card={prize}
-                              className="w-full"
+                              className="aspect-[245/342] h-auto w-full"
                               selected={selectedId === card.instanceId}
-                              onSelect={() => {
-                                setSelectedId(card.instanceId);
-                                if (prize.faceDown) apply(flipCard(state, card.instanceId));
-                                else applyMove(card.instanceId, "hand");
-                              }}
-                              onMenu={(event) => cardMenu(event, prize, "prizes")}
+                              onSelect={() => setPrizeModalOpen(true)}
+                              onMenu={() => setPrizeModalOpen(true)}
                             />
                           </div>
                         );
-                      })
-                    ) : (
-                      <EmptySlotMark />
-                    )}
-                  </div>
-                </ZoneSlot>
-
-                <div className="absolute top-1 left-1/2 z-20 w-[min(34vw,124px)] -translate-x-1/2">
-                  <ZoneSlot
-                    id="active"
-                    accent="magenta"
-                    className="aspect-[5/7] w-full overflow-visible bg-[#080D18]/28 p-0"
-                    onMenu={(event) => zoneMenu(event, "Active", "active")}
-                  >
-                    {active ? (
-                      <PokemonCardStack
-                        card={active}
-                        density="active"
-                        droppable
-                        cardClassName="h-full w-full"
-                        selected={selectedId === active.instanceId}
-                        selectedId={selectedId}
-                        onSelect={() => {
-                          if (resolveTarget(active.instanceId)) return;
-                          setSelectedId(active.instanceId);
-                        }}
-                        onMenu={(event, card) => cardMenu(event, card, "active")}
-                        onDoubleClick={(event, card) => cardMenu(event, card, "active")}
-                        onInspect={(card) => setDetailsCard(card.card)}
-                        onOpenEvolution={() =>
-                          setViewer({ title: `${active.card.name} evolution`, kind: "evolution", instanceId: active.instanceId })
-                        }
-                        onOpenEnergy={() =>
-                          setViewer({ title: `${active.card.name} Energy`, kind: "energy", instanceId: active.instanceId })
-                        }
-                      />
-                    ) : (
-                      <EmptySlotMark label="Active" />
-                    )}
-                  </ZoneSlot>
+                      })}
+                    </>
+                  ) : (
+                    <EmptySlotMark />
+                  )}
                 </div>
-
-                <div
-                  className="absolute top-8 z-10 w-[52px]"
-                  style={{ left: "max(50px, calc(50% - min(17vw, 62px) - 60px))" }}
-                >
-                  <ZoneSlot
-                    id="stadium"
-                    brackets
-                    accent="plain"
-                    className="aspect-[5/7] w-full border-0 bg-[#080D18]/18 p-0 shadow-none"
-                    onMenu={(event) => zoneMenu(event, "Stadium", "stadium")}
-                  >
-                    {stadium ? (
-                      <PlayCardView
-                        card={stadium}
-                        className="h-full w-full"
-                        selected={selectedId === stadium.instanceId}
-                        onSelect={() => setSelectedId(stadium.instanceId)}
-                        onMenu={(event) => cardMenu(event, stadium, "stadium")}
-                        onDoubleClick={(event) => cardMenu(event, stadium, "stadium")}
-                      />
-                    ) : (
-                      <EmptySlotMark label="Stadium" icon="stadium" />
-                    )}
-                  </ZoneSlot>
-                </div>
-
-                <div className="absolute top-0 right-0 z-10 flex w-[56px] flex-col gap-2">
-                  <ZoneSlot
-                    id="deck"
-                    accent="cyan"
-                    className="aspect-[5/7] w-full overflow-hidden bg-[#080D18]/28 p-0"
-                    onMenu={deckMenu}
-                    onClick={deckMenu}
-                  >
-                    {state.zones.deck.length ? (
-                      <div className="relative h-full w-full">
-                        <span className="absolute inset-[3%] block opacity-55">
-                          <CardFace
-                            card={{
-                              instanceId: "deck-shadow",
-                              card: state.zones.deck[0]!.card,
-                              faceDown: true,
-                              damage: 0,
-                              marker: false,
-                              attached: [],
-                              evolution: [],
-                            }}
-                            className="h-full w-full"
-                          />
-                        </span>
-                        <span className="absolute inset-0 block">
-                          <CardFace
-                            card={{
-                              instanceId: "deck-top",
-                              card: state.zones.deck[0]!.card,
-                              faceDown: true,
-                              damage: 0,
-                              marker: false,
-                              attached: [],
-                              evolution: [],
-                            }}
-                            className="h-full w-full"
-                          />
-                        </span>
-                      </div>
-                    ) : (
-                      <EmptySlotMark label="Deck" icon="deck" />
-                    )}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#080D18]/70 px-0.5 py-0.5 text-center">
-                      <p className="text-[8px] font-semibold tracking-[0.12em] text-white">
-                        DECK ({state.zones.deck.length})
-                      </p>
-                    </div>
-                  </ZoneSlot>
-
-                  <ZoneSlot
-                    id="discard"
-                    accent="cyan"
-                    className="aspect-[5/7] w-full overflow-hidden bg-[#080D18]/28 p-0"
-                    onMenu={(event) => zoneMenu(event, "Discard", "discard")}
-                    onClick={() =>
-                      state.zones.discard.length && setViewer({ title: "Discard", kind: "zone", zone: "discard" })
-                    }
-                  >
-                    {discardTop ? (
-                      <PlayCardView
-                        card={{ ...discardTop, faceDown: false }}
-                        className="h-full w-full"
-                        selected={selectedId === discardTop.instanceId}
-                        onSelect={() => setViewer({ title: "Discard", kind: "zone", zone: "discard" })}
-                        onMenu={(event) => cardMenu(event, discardTop, "discard")}
-                      />
-                    ) : (
-                      <EmptySlotMark label="Discard" icon="discard" />
-                    )}
-                    <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#080D18]/70 py-0.5 text-center text-[8px] font-semibold tracking-[0.12em] text-white">
-                      DISCARD ({state.zones.discard.length})
-                    </p>
-                  </ZoneSlot>
-                </div>
-              </div>
+              </ZoneSlot>
 
               <ZoneSlot
                 id="table"
-                accent="plain"
-                className="mt-1 h-[44px] w-full shrink-0 flex-row items-center justify-start gap-1 overflow-x-auto rounded-[12px] border-white/25 bg-[#0B1220]/28 px-1.5 py-1 shadow-none"
+                bare
+                className="min-h-[96px] h-full w-full self-stretch"
                 onMenu={(event) => zoneMenu(event, "Play Area", "table")}
               >
-                {tableCards.length ? (
-                  tableCards.map((card) => (
+                {tableCards.length === 0 ? (
+                  <p className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[9px] font-medium tracking-[0.18em] text-white/45 uppercase">
+                    Play Area
+                  </p>
+                ) : null}
+                <div className="flex h-full min-h-[96px] w-full items-center justify-center gap-1.5 overflow-x-auto px-1">
+                  {tableCards.map((card) => (
                     <PlayCardView
                       key={card.instanceId}
                       card={card}
-                      className="h-[36px] w-auto"
+                      className="aspect-[245/342] h-[88%] max-h-[132px] w-auto max-w-[94px] shrink-0"
                       selected={selectedId === card.instanceId}
                       onSelect={() => {
                         if (resolveTarget(card.instanceId)) return;
-                        setSelectedId(card.instanceId);
+                        tapCard(card, "table");
                       }}
                       onMenu={(event) => cardMenu(event, card, "table")}
                       onDoubleClick={(event) => cardMenu(event, card, "table")}
                     />
-                  ))
-                ) : (
-                  <p className="pointer-events-none px-1 text-[9px] font-semibold tracking-[0.16em] text-white/70 uppercase">
-                    Play Area
-                  </p>
-                )}
-              </ZoneSlot>
-
-              <ZoneSlot id="bench" accent="plain" className="mt-2 border-0 bg-transparent p-0 shadow-none">
-                <div className="grid w-full grid-cols-5 gap-1">
-                  {Array.from({ length: 5 }, (_, index) => {
-                    const card = benchCardAt(state, index);
-                    return (
-                      <ZoneSlot
-                        key={index}
-                        id={`bench-slot:${index}`}
-                        accent="plain"
-                        className="aspect-[5/7] overflow-visible border-white/75 bg-[#080D18]/22 p-0"
-                      >
-                        {card ? (
-                          <PokemonCardStack
-                            card={card}
-                            density="bench"
-                            droppable
-                            cardClassName="h-full w-full"
-                            selected={selectedId === card.instanceId}
-                            selectedId={selectedId}
-                            onSelect={() => {
-                              if (resolveTarget(card.instanceId)) return;
-                              setSelectedId(card.instanceId);
-                            }}
-                            onMenu={(event, menuCard) => cardMenu(event, menuCard, "bench")}
-                            onDoubleClick={(event, menuCard) => cardMenu(event, menuCard, "bench")}
-                            onInspect={(inspectCard) => setDetailsCard(inspectCard.card)}
-                            onOpenEvolution={() =>
-                              setViewer({
-                                title: `${card.card.name} evolution`,
-                                kind: "evolution",
-                                instanceId: card.instanceId,
-                              })
-                            }
-                            onOpenEnergy={() =>
-                              setViewer({
-                                title: `${card.card.name} Energy`,
-                                kind: "energy",
-                                instanceId: card.instanceId,
-                              })
-                            }
-                          />
-                        ) : index === 2 ? (
-                          <p className="pointer-events-none absolute inset-x-0 bottom-[10%] text-center text-[9px] font-semibold tracking-[0.16em] text-white">
-                            Bench
-                          </p>
-                        ) : (
-                          <EmptySlotMark />
-                        )}
-                      </ZoneSlot>
-                    );
-                  })}
+                  ))}
                 </div>
               </ZoneSlot>
-            </div>
-          </div>
 
-          <ZoneSlot
-            id="hand"
-            accent="plain"
-            className="mt-1.5 w-full shrink-0 items-stretch overflow-visible rounded-t-[22px] border-[#FF275E]/40 bg-[#0B1220]/94 px-2 pt-3 pb-1"
-          >
-            <div
-              ref={handScrollRef}
-              className="relative flex h-[112px] w-full items-end overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              onPointerDownCapture={onHandPointerDown}
-              onClickCapture={onHandClickCapture}
-            >
-              <div className="flex w-max min-w-full shrink-0 items-end justify-center px-2">
-                {handCards.map((card, index) => (
-                  <div
-                    key={card.instanceId}
-                    className="relative shrink-0"
-                    style={{
-                      marginLeft: index === 0 ? 0 : -16,
-                      zIndex: selectedId === card.instanceId ? 30 : index + 1,
-                    }}
-                  >
-                    <PlayCardView
-                      card={card}
-                      className="w-[62px]"
-                      selected={selectedId === card.instanceId}
-                      onSelect={() => setSelectedId(card.instanceId)}
-                      onMenu={(event) => cardMenu(event, card, "hand")}
-                    />
+              <div className="flex w-full max-w-[78px] flex-col gap-2 justify-self-center">
+                <ZoneSlot
+                  id="deck"
+                  accent="cyan"
+                  className="aspect-[5/7] w-full overflow-hidden rounded-[12px] bg-[#080D18]/28 p-0"
+                  onMenu={deckMenu}
+                  onClick={deckMenu}
+                >
+                  {state.zones.deck.length ? (
+                    <div className="relative h-full w-full">
+                      <span className="absolute inset-[4%] block opacity-50">
+                        <CardFace
+                          card={{
+                            instanceId: "deck-shadow",
+                            card: state.zones.deck[0]!.card,
+                            faceDown: true,
+                            damage: 0,
+                            marker: false,
+                            attached: [],
+                            evolution: [],
+                          }}
+                          className="h-full w-full"
+                        />
+                      </span>
+                      <span className="absolute inset-0 block">
+                        <CardFace
+                          card={{
+                            instanceId: "deck-top",
+                            card: state.zones.deck[0]!.card,
+                            faceDown: true,
+                            damage: 0,
+                            marker: false,
+                            attached: [],
+                            evolution: [],
+                          }}
+                          className="h-full w-full"
+                        />
+                      </span>
+                    </div>
+                  ) : (
+                    <EmptySlotMark icon="deck" />
+                  )}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#080D18]/55 px-0.5 py-0.5 text-center">
+                    <p className="text-[8px] font-semibold tracking-[0.12em] text-white">
+                      DECK
+                    </p>
+                    <p className="text-[11px] font-bold leading-none text-white">{state.zones.deck.length}</p>
                   </div>
-                ))}
+                </ZoneSlot>
+
+                <ZoneSlot
+                  id="discard"
+                  accent="cyan"
+                  className="aspect-[5/7] w-full overflow-hidden rounded-[12px] bg-[#080D18]/28 p-0"
+                  onMenu={(event) => zoneMenu(event, "Discard", "discard")}
+                  onClick={() =>
+                    state.zones.discard.length && setViewer({ title: "Discard", kind: "zone", zone: "discard" })
+                  }
+                >
+                  {discardTop ? (
+                    <PlayCardView
+                      card={{ ...discardTop, faceDown: false }}
+                      className="h-full w-full"
+                      selected={selectedId === discardTop.instanceId}
+                      onSelect={() => setViewer({ title: "Discard", kind: "zone", zone: "discard" })}
+                      onMenu={(event) => cardMenu(event, discardTop, "discard")}
+                    />
+                  ) : (
+                    <EmptySlotMark icon="discard" />
+                  )}
+                  <p className="pointer-events-none absolute inset-x-0 top-0 bg-[#080D18]/55 py-0.5 text-center text-[10px] font-bold text-white">
+                    {state.zones.discard.length}
+                  </p>
+                </ZoneSlot>
               </div>
             </div>
-            <div className="flex w-full items-center gap-2 pt-1">
-              <button
-                type="button"
-                className={cn("text-[10px]", sortedHand ? "text-[#A6B0C2]" : "text-[#00E5FF]")}
-                onClick={() => setSortedHand(false)}
-              >
-                Natural
-              </button>
-              <p className="flex-1 text-center text-[11px] font-semibold tracking-[0.16em] text-white">
-                HAND ({state.zones.hand.length})
-              </p>
-              <button
-                type="button"
-                className={cn("text-[10px]", sortedHand ? "text-[#00E5FF]" : "text-[#A6B0C2]")}
-                onClick={() => setSortedHand(true)}
-              >
-                Sorted
-              </button>
-            </div>
-          </ZoneSlot>
+
+            <ZoneSlot id="bench" bare className="mt-2 w-full shrink-0 justify-end">
+              <div className="grid w-full grid-cols-5 gap-1">
+                {Array.from({ length: 5 }, (_, index) => {
+                  const card = benchCardAt(state, index);
+                  return (
+                    <ZoneSlot
+                      key={index}
+                      id={`bench-slot:${index}`}
+                      accent="plain"
+                      className="aspect-[5/7] overflow-visible rounded-[10px] border-white/55 bg-[#080D18]/12 p-0"
+                    >
+                      {card ? (
+                        <PokemonCardStack
+                          card={card}
+                          density="bench"
+                          droppable
+                          cardClassName="h-full w-full"
+                          selected={selectedId === card.instanceId}
+                          selectedId={selectedId}
+                          onSelect={() => {
+                            if (resolveTarget(card.instanceId)) return;
+                            tapCard(card, "bench");
+                          }}
+                          onMenu={(event, menuCard) => cardMenu(event, menuCard, "bench")}
+                          onDoubleClick={(event, menuCard) => cardMenu(event, menuCard, "bench")}
+                          onInspect={(inspectCard) => setDetailsCard(inspectCard.card)}
+                          onOpenEvolution={() =>
+                            setViewer({
+                              title: `${card.card.name} evolution`,
+                              kind: "evolution",
+                              instanceId: card.instanceId,
+                            })
+                          }
+                          onOpenEnergy={() =>
+                            setViewer({
+                              title: `${card.card.name} Energy`,
+                              kind: "energy",
+                              instanceId: card.instanceId,
+                            })
+                          }
+                        />
+                      ) : (
+                        <EmptySlotMark />
+                      )}
+                    </ZoneSlot>
+                  );
+                })}
+              </div>
+            </ZoneSlot>
+          </div>
         </div>
+
+        <ZoneSlot
+          id="hand"
+          bare
+          className="relative w-full shrink-0 items-stretch overflow-visible px-2 pt-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))]"
+        >
+          <div className="pointer-events-none absolute inset-x-[-12%] top-1 bottom-[-18%] rounded-[50%] border-t-2 border-[#FF275E]/80 bg-[radial-gradient(90%_70%_at_50%_0%,rgba(255,39,94,0.32),rgba(8,13,24,0.97)_62%)] shadow-[0_-12px_30px_rgba(255,39,94,0.32)]" />
+          <div
+            ref={handScrollRef}
+            className="relative z-10 flex h-[136px] w-full items-end overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            onPointerDownCapture={onHandPointerDown}
+            onClickCapture={onHandClickCapture}
+          >
+            <div className="flex w-max min-w-full shrink-0 items-end justify-center px-8">
+              {handCards.map((card, index) => (
+                <div
+                  key={card.instanceId}
+                  className="relative shrink-0"
+                  style={{
+                    marginLeft: index === 0 ? 0 : -20,
+                    zIndex: selectedId === card.instanceId ? 30 : index + 1,
+                  }}
+                >
+                  <PlayCardView
+                    card={card}
+                    className="w-[78px]"
+                    selected={selectedId === card.instanceId}
+                    onSelect={() => tapCard(card, "hand")}
+                    onMenu={(event) => cardMenu(event, card, "hand")}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="relative z-10 flex w-full items-center gap-2 pt-1">
+            <button
+              type="button"
+              aria-label={sortedHand ? "Show natural hand order" : "Sort hand"}
+              className="inline-flex size-8 items-center justify-center rounded-full border border-[#FF275E]/45 bg-[#0B1220]/80 text-white"
+              onClick={() => setSortedHand((current) => !current)}
+            >
+              <SlidersHorizontal className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="flex-1 text-center text-[11px] font-semibold tracking-[0.16em] text-white"
+              onClick={handMenu}
+            >
+              HAND ({state.zones.hand.length})
+            </button>
+            <button
+              type="button"
+              className="text-[10px] font-semibold tracking-[0.12em] text-[#A6B0C2] uppercase"
+              onClick={() => setSortedHand((current) => !current)}
+            >
+              {sortedHand ? "Sorted" : "Natural"}
+            </button>
+          </div>
+        </ZoneSlot>
       </div>
 
       <Sheet
@@ -1138,7 +1206,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
       >
         <SheetContent
           side="bottom"
-          className="max-h-[72dvh] gap-0 rounded-t-2xl border-[#FF275E]/30 bg-[#111827] p-0 text-white"
+          className="z-[80] max-h-[72dvh] gap-0 rounded-t-2xl border-[#FF275E]/30 bg-[#111827] p-0 text-white"
         >
           <SheetHeader className="border-b border-white/10 px-4 py-3">
             <SheetTitle className="text-white">{menu?.title}</SheetTitle>
@@ -1169,19 +1237,65 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
       <AttachmentViewer
         open={!!viewer && (viewer.kind === "evolution" || viewer.kind === "energy" || viewer.kind === "tools")}
         title={viewer?.title ?? "Attachments"}
-        description="Tap a card to inspect it. Long-press to detach or move it."
+        description="Tap a card for actions. Hold to drag it."
         cards={viewerCards}
         selectedId={selectedId}
         onOpenChange={(open) => {
           if (!open) setViewer(null);
         }}
         onInspect={(card) => {
-          setViewer(null);
-          setSelectedId(card.instanceId);
-          setDetailsCard(card.card);
+          tapCard({ ...card, faceDown: false });
         }}
         onMenu={(event, card) => cardMenu(event, card)}
       />
+
+      <Dialog open={prizeModalOpen} onOpenChange={setPrizeModalOpen}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
+          <DialogHeader>
+            <DialogTitle className="text-white">Prizes ({prizeCount})</DialogTitle>
+            <DialogDescription className="text-[#A6B0C2]">Tap a card for actions.</DialogDescription>
+          </DialogHeader>
+          <div className="flex">
+            <Button
+              size="sm"
+              variant={showPrizes ? "outline" : "default"}
+              className={
+                showPrizes
+                  ? "border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                  : "bg-[#FF275E] text-white hover:bg-[#FF275E]/85"
+              }
+              onClick={() => setShowPrizes((current) => !current)}
+            >
+              {showPrizes ? "Hide" : "Show"}
+            </Button>
+          </div>
+          <div className="grid grid-cols-3 grid-rows-2 gap-2">
+            {Array.from({ length: 6 }, (_, index) => {
+              const card = state.zones.prizes[index];
+              if (!card) {
+                return (
+                  <div
+                    key={`prize-empty-${index}`}
+                    className="aspect-[245/342] rounded-[8px] bg-[#080D18]/55 ring-1 ring-white/10"
+                  />
+                );
+              }
+              const prize = { ...card, faceDown: showPrizes ? false : card.faceDown };
+              return (
+                <PlayCardView
+                  key={card.instanceId}
+                  card={prize}
+                  hideAttachments
+                  className="w-full"
+                  selected={selectedId === card.instanceId}
+                  onSelect={() => tapCard(prize, "prizes")}
+                  onMenu={(event) => cardMenu(event, prize, "prizes")}
+                />
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={!!viewer && viewer.kind !== "evolution" && viewer.kind !== "energy" && viewer.kind !== "tools"}
@@ -1190,7 +1304,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
         <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-hidden border border-[#FF275E]/30 bg-[#111827] text-white">
           <DialogHeader>
             <DialogTitle className="text-white">{viewer?.title ?? "Cards"}</DialogTitle>
-            <DialogDescription className="text-[#A6B0C2]">Long-press a card to move it.</DialogDescription>
+            <DialogDescription className="text-[#A6B0C2]">Tap a card for actions. Hold to drag it.</DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
             <Button
@@ -1218,7 +1332,7 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
                 hideAttachments
                 className="w-full"
                 selected={selectedId === card.instanceId}
-                onSelect={() => setSelectedId(card.instanceId)}
+                onSelect={() => tapCard({ ...card, faceDown: false })}
                 onMenu={(event) => cardMenu(event, { ...card, faceDown: false })}
               />
             ))}
@@ -1254,6 +1368,16 @@ export function PlaytestBoardMobile({ deckId }: { deckId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PlayGuideDialog open={guideOpen} onOpenChange={setGuideOpen} layout="mobile" />
+
+      <CoinFlipDialog
+        open={coinFlipOpen}
+        result={state.coin}
+        flipKey={coinFlipKey}
+        onOpenChange={setCoinFlipOpen}
+        onFlip={runCoinFlip}
+      />
 
       <CardDetailsDialog
         card={detailsCard}

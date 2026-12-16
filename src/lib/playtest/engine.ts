@@ -33,6 +33,14 @@ export function isTool(card: CardWithSet) {
   return (card.subtypes ?? []).some((value) => /tool/i.test(value));
 }
 
+export function tableMoveError(card: CardWithSet): string | null {
+  if (isPokemon(card)) return "Pokémon go in Active or on the Bench.";
+  if (isTool(card)) return "Attach a Pokémon Tool to a Pokémon.";
+  if (isEnergy(card)) return "Attach Energy to a Pokémon.";
+  if (isStadium(card)) return "Stadium cards go in the Stadium zone.";
+  return null;
+}
+
 function emptyZones(): PlayState["zones"] {
   return {
     deck: [],
@@ -288,6 +296,25 @@ export function draw(state: PlayState, count = 1): PlayState {
   return next;
 }
 
+export function shuffleHandIntoDeckAndDraw(state: PlayState, count = 1, rng: Rng = Math.random): PlayState {
+  const next = cloneState(state);
+  const recycled = next.zones.hand.map((card) => ({ ...resetBoardFields(card), faceDown: true }));
+  next.zones.hand = [];
+  next.zones.deck = shuffle([...next.zones.deck, ...recycled], rng);
+  return draw(next, count);
+}
+
+export function putHandOnBottomAndDraw(state: PlayState, count = 1, rng: Rng = Math.random): PlayState {
+  const next = cloneState(state);
+  const recycled = shuffle(
+    next.zones.hand.map((card) => ({ ...resetBoardFields(card), faceDown: true })),
+    rng,
+  );
+  next.zones.hand = [];
+  next.zones.deck = [...next.zones.deck, ...recycled];
+  return draw(next, count);
+}
+
 export function moveTop(
   state: PlayState,
   from: ZoneId,
@@ -389,6 +416,11 @@ export function tryMoveCard(
   }
 
   if (location.zone === to && !location.parentId) return { state };
+
+  if (to === "table") {
+    const error = tableMoveError(card.card);
+    if (error) return { state, error };
+  }
 
   if (to === "active") {
     if (!isPokemon(card.card)) return { state, error: "Only a Pokémon can go in the Active spot." };

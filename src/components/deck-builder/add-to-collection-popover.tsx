@@ -60,7 +60,7 @@ export function LocationToggle({
           }}
           aria-pressed={value === l.value}
           className={cn(
-            "rounded-md px-2 py-1 text-xs font-medium transition",
+            "rounded-md px-2 py-3 text-sm font-medium transition sm:py-1.5 sm:text-xs",
             value === l.value
               ? "bg-background shadow-sm"
               : "text-muted-foreground hover:text-foreground",
@@ -151,49 +151,56 @@ export function AddToCollectionPopover({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent side="top" className="w-64 space-y-3">
+      <PopoverContent
+        side="top"
+        className="w-[min(calc(100vw-1.5rem),22rem)] space-y-4 p-4 sm:w-64 sm:space-y-3 sm:p-3"
+      >
         <div>
-          <PopoverTitle className="truncate">{card.name}</PopoverTitle>
-          <PopoverDescription>
+          <PopoverTitle className="truncate text-lg sm:text-base">{card.name}</PopoverTitle>
+          <PopoverDescription className="text-sm sm:text-xs">
             Deck runs {deckQty} · You own {owned}
           </PopoverDescription>
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-2.5 py-2">
-          <CopyPips total={deckQty} owned={owned} adding={clamped} size="md" className="justify-start" />
-          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-3 sm:rounded-lg sm:px-2.5 sm:py-2">
+          <CopyPips total={deckQty} owned={owned} adding={clamped} size="md" className="justify-start gap-1 [&>span]:size-3 sm:[&>span]:size-2.5" />
+          <span className="shrink-0 text-sm text-muted-foreground tabular-nums sm:text-[11px]">
             {owned + clamped}/{deckQty} after
           </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium">Copies to add</span>
-          <div className="flex items-center gap-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+          <span className="text-sm font-medium sm:text-xs">Copies to add</span>
+          <div className="flex items-center justify-end gap-2 sm:gap-1">
             <Button
-              size="icon-sm"
+              size="icon"
               variant="outline"
+              className="size-11 shrink-0 sm:size-7"
               aria-label="Fewer"
               disabled={clamped <= 1}
               onClick={() => setQty(Math.max(1, clamped - 1))}
             >
-              <Minus className="size-3" />
+              <Minus className="size-4 sm:size-3" />
             </Button>
-            <span className="w-7 text-center text-sm font-semibold tabular-nums">{clamped}</span>
+            <span className="min-w-10 text-center text-lg font-semibold tabular-nums sm:min-w-7 sm:text-sm">
+              {clamped}
+            </span>
             <Button
-              size="icon-sm"
+              size="icon"
               variant="outline"
+              className="size-11 shrink-0 sm:size-7"
               aria-label="More"
               disabled={clamped >= missing}
               onClick={() => setQty(Math.min(missing, clamped + 1))}
             >
-              <Plus className="size-3" />
+              <Plus className="size-4 sm:size-3" />
             </Button>
             {missing > 1 ? (
               <button
                 type="button"
                 onClick={() => setQty(missing)}
                 className={cn(
-                  "ml-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition",
+                  "ml-0 min-h-11 rounded-lg border px-3 py-2 text-sm font-medium transition sm:ml-1 sm:min-h-0 sm:rounded-md sm:px-1.5 sm:py-0.5 sm:text-[11px]",
                   clamped === missing
                     ? "border-primary bg-primary/10 text-primary"
                     : "text-muted-foreground hover:text-foreground",
@@ -205,13 +212,18 @@ export function AddToCollectionPopover({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <span className="text-xs font-medium">Put in</span>
+        <div className="space-y-2 sm:space-y-1">
+          <span className="text-sm font-medium sm:text-xs">Put in</span>
           <LocationToggle value={location} onChange={setLocation} />
         </div>
 
-        <Button className="w-full" onClick={submit} disabled={add.isPending}>
-          {add.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+        <Button
+          className="h-12 w-full text-base sm:h-8 sm:text-sm"
+          size="lg"
+          onClick={submit}
+          disabled={add.isPending}
+        >
+          {add.isPending ? <Loader2 className="size-5 animate-spin sm:size-4" /> : <Plus className="size-5 sm:size-4" />}
           Add {clamped} {clamped === 1 ? "copy" : "copies"}
         </Button>
       </PopoverContent>
