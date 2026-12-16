@@ -256,7 +256,7 @@ test("stadium replace discards the previous Stadium and bench stops at 5", () =>
   assert.equal(state.zones.discard.some((item) => item.instanceId === stadiums[0]!.instanceId), true);
 });
 
-test("opening redraws until the hand has a Basic Pokemon", () => {
+test("opening keeps a no-Basic hand so the player can mulligan", () => {
   const mixed = [
     row(
       card({
@@ -277,8 +277,8 @@ test("opening redraws until the hand has a Basic Pokemon", () => {
     ),
   ];
   const opened = startGame(mixed, sequence([0.11, 0.37, 0.58, 0.82, 0.19, 0.64]));
-  assert.equal(handHasBasic(opened), true);
-  assert.equal(opened.awaitingMulligan, false);
+  assert.equal(opened.mulligans, 0);
+  assert.equal(opened.awaitingMulligan, !handHasBasic(opened));
   assert.equal(opened.zones.hand.length, 7);
   assert.equal(opened.zones.prizes.length, 6);
   assert.equal(opened.zones.deck.length, 47);
@@ -295,10 +295,13 @@ test("opening redraws until the hand has a Basic Pokemon", () => {
   ];
   const state = startGame(bricks, () => 0.2);
   assert.equal(handHasBasic(state), false);
-  assert.equal(state.awaitingMulligan, false);
+  assert.equal(state.awaitingMulligan, true);
   assert.equal(state.mulligans, 0);
+  assert.equal(state.zones.hand.length, 7);
   const redrawn = mulligan(state, () => 0.2);
   assert.equal(redrawn.mulligans, 1);
+  assert.equal(handHasBasic(redrawn), false);
+  assert.equal(redrawn.awaitingMulligan, true);
   assert.equal(redrawn.zones.hand.length, 7);
   const reset = resetGame(redrawn, () => 0.4);
   assert.equal(reset.mulligans, 0);

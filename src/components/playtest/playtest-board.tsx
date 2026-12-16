@@ -63,6 +63,8 @@ import {
   locateCard,
   moveToTopOrBottom,
   moveTop,
+  keepOpening,
+  mulligan,
   peekDeck,
   resetGame,
   returnPokemonDiscardRest,
@@ -267,6 +269,14 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
     apply(flipCoin(state));
     setCoinFlipKey((current) => current + 1);
     setCoinFlipOpen(true);
+  }
+
+  function runMulligan() {
+    if (!state) return;
+    apply(mulligan(state));
+    setSelectedId(null);
+    setPending(null);
+    setHandDiscardRemaining(null);
   }
 
   function openMenu(event: MouseEvent, next: MenuState) {
@@ -733,6 +743,14 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
             variant="outline"
             size="sm"
             className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
+            onClick={runMulligan}
+          >
+            Mulligan
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white"
             onClick={() => setGuideOpen(true)}
           >
             <BookOpen className="size-3.5" />
@@ -762,6 +780,24 @@ export function PlaytestBoard({ deckId }: { deckId: string }) {
         ) : handDiscardRemaining ? (
           <div className="border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
             Tap {handDiscardRemaining} card{handDiscardRemaining === 1 ? "" : "s"} in your hand to discard. Esc to cancel.
+          </div>
+        ) : state.awaitingMulligan ? (
+          <div className="flex items-center gap-3 border-b border-[#FF275E]/30 bg-[#FF275E]/10 px-3 py-1.5 text-xs text-[#FFD0DC]">
+            <span className="min-w-0 flex-1">No Basic Pokémon in this hand.</span>
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-white underline-offset-2 hover:underline"
+              onClick={runMulligan}
+            >
+              Mulligan
+            </button>
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-white underline-offset-2 hover:underline"
+              onClick={() => apply(keepOpening(state))}
+            >
+              Keep
+            </button>
           </div>
         ) : null}
 

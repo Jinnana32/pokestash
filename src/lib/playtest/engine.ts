@@ -234,24 +234,8 @@ function dealOpening(cards: PlayCard[], rng: Rng): PlayState {
   return state;
 }
 
-function deckHasBasic(state: PlayState) {
-  return [...state.zones.hand, ...state.zones.prizes, ...state.zones.deck].some((card) =>
-    isBasicPokemon(card.card),
-  );
-}
-
-function resolveOpening(state: PlayState, rng: Rng): PlayState {
-  let next = state;
-  let mulligans = 0;
-  while (!handHasBasic(next) && deckHasBasic(next) && mulligans < 50) {
-    next = mulligan(next, rng);
-    mulligans = next.mulligans;
-  }
-  return { ...next, awaitingMulligan: false, openingKept: true };
-}
-
 export function startGame(rows: DeckCardWithCard[], rng: Rng = Math.random): PlayState {
-  return resolveOpening(dealOpening(expandDeck(rows), rng), rng);
+  return dealOpening(expandDeck(rows), rng);
 }
 
 export function resetGame(state: PlayState, rng: Rng = Math.random): PlayState {
@@ -261,7 +245,7 @@ export function resetGame(state: PlayState, rng: Rng = Math.random): PlayState {
       all.push(card, ...card.attached, ...card.evolution);
     }
   }
-  return resolveOpening(dealOpening(all, rng), rng);
+  return dealOpening(all, rng);
 }
 
 export function mulligan(state: PlayState, rng: Rng = Math.random): PlayState {
