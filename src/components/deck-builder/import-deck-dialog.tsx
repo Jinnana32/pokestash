@@ -18,12 +18,11 @@ import {
 import { toast } from "sonner";
 
 import {
-  LocationToggle,
+  AddMissingCopiesField,
   readSavedLocation,
 } from "@/components/deck-builder/add-to-collection-popover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -414,20 +413,12 @@ function ReviewStep({
       </div>
 
       <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center">
-        <label className="flex flex-1 flex-wrap items-center gap-2 text-sm">
-          <Checkbox
-            checked={addToCollection}
-            onCheckedChange={(v) => setAddToCollection(Boolean(v))}
-          />
-          <span>Also add missing copies to my collection</span>
-          {addToCollection ? (
-            <LocationToggle
-              value={location}
-              onChange={setLocation}
-              className="w-48"
-            />
-          ) : null}
-        </label>
+        <AddMissingCopiesField
+          checked={addToCollection}
+          onCheckedChange={setAddToCollection}
+          location={location}
+          onLocationChange={setLocation}
+        />
         <Button
           onClick={submit}
           disabled={create.isPending || total === 0}

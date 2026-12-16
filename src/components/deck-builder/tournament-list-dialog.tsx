@@ -16,6 +16,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  AddMissingCopiesField,
+  readSavedLocation,
+} from "@/components/deck-builder/add-to-collection-popover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,7 +50,7 @@ import type {
   LimitlessTournament,
 } from "@/lib/limitless/client";
 import { candidateCardIds } from "@/lib/limitless/set-codes";
-import type { DeckFormat } from "@/lib/types/database";
+import type { CollectionLocation, DeckFormat } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const LIMITLESS = "https://limitlesstcg.com";
@@ -650,6 +654,10 @@ function ListPreview({
   const { data, isLoading, error } = useDecklist(list.listId);
   const { data: ownedMap } = useOwnedQuantityMap();
   const createDeck = useCreateDeckFromList();
+  const [addToCollection, setAddToCollection] = useState(false);
+  const [location, setLocation] = useState<CollectionLocation>(() =>
+    typeof window === "undefined" ? "binder" : readSavedLocation(),
+  );
 
   const ownedFor = (entry: LimitlessCardEntry) =>
     Math.max(0, ...candidateCardIds(entry.set, entry.number).map((id) => ownedMap?.get(id) ?? 0));
@@ -662,9 +670,14 @@ function ListPreview({
   function create() {
     if (!decklist) return;
     createDeck.mutate(
-      { name: name.trim() || defaultName, format, decklist },
       {
-        onSuccess: ({ deckId, unresolved }) => {
+        name: name.trim() || defaultName,
+        format,
+        decklist,
+        addToCollection: addToCollection ? { location } : undefined,
+      },
+      {
+        onSuccess: ({ deckId, unresolved, addedToCollection, collectionError }) => {
           if (unresolved.length) {
             toast.warning(
               `Deck created, but ${unresolved.length} card${unresolved.length === 1 ? "" : "s"} couldn't be matched`,
@@ -674,6 +687,16 @@ function ListPreview({
                   .join(", "),
                 duration: 10000,
               },
+            );
+          } else if (collectionError) {
+            toast.warning("Deck created, but the collection couldn't be updated", {
+              description: collectionError,
+            });
+          } else if (addToCollection) {
+            toast.success(
+              addedToCollection
+                ? `Deck created · ${addedToCollection} ${addedToCollection === 1 ? "copy" : "copies"} added to your ${location}`
+                : "Deck created · you already own every card",
             );
           } else {
             toast.success("Deck created from tournament list");
@@ -806,21 +829,29 @@ function ListPreview({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row">
-        <Input
-          value={name}
-          onValueChange={(value) => setNameDraft({ key: list.listId, value })}
-          placeholder="Deck name"
-          aria-label="Deck name"
+      <div className="flex flex-col gap-3 border-t pt-3">
+        <AddMissingCopiesField
+          checked={addToCollection}
+          onCheckedChange={setAddToCollection}
+          location={location}
+          onLocationChange={setLocation}
         />
-        <Button
-          onClick={create}
-          disabled={!decklist || !total || createDeck.isPending}
-          className="shrink-0"
-        >
-          {createDeck.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {createDeck.isPending ? "Matching cards…" : "Create deck"}
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            value={name}
+            onValueChange={(value) => setNameDraft({ key: list.listId, value })}
+            placeholder="Deck name"
+            aria-label="Deck name"
+          />
+          <Button
+            onClick={create}
+            disabled={!decklist || !total || createDeck.isPending}
+            className="shrink-0"
+          >
+            {createDeck.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            {createDeck.isPending ? "Matching cards…" : "Create deck"}
+          </Button>
+        </div>
       </div>
     </div>
   );

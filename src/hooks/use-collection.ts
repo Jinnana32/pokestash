@@ -374,6 +374,7 @@ export function useAddToCollection() {
       cardId: string;
       quantity?: number;
       location?: CollectionLocation;
+      quiet?: boolean;
     }) => {
       await ensureCard(cardId);
 
@@ -408,12 +409,96 @@ export function useAddToCollection() {
         if (error) throw error;
       }
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ["collection"] });
-      toast.success("Added to collection");
+      if (!vars.quiet) toast.success("Added to collection");
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to add card");
+    },
+  });
+}
+
+export function useAddMissingToCollection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      items,
+      location = "binder",
+    }: {
+      items: { cardId: string; quantity: number }[];
+      location?: CollectionLocation;
+    }) => {
+      const copies = items.filter((item) => item.quantity > 0);
+      if (!copies.length) return { added: 0 };
+
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not signed in");
+
+      const ids = [...new Set(copies.map((item) => item.cardId))];
+      const { data: existing, error } = await supabase
+        .from(tables.collectionItems)
+        .select("id, card_id, quantity")
+        .eq("user_id", user.id)
+        .eq("location", location)
+        .in("card_id", ids);
+      if (error) throw error;
+
+      const atLocation = new Map(
+        (existing ?? []).map((row) => [row.card_id, row]),
+      );
+      let added = 0;
+      const inserts: {
+        user_id: string;
+        card_id: string;
+        quantity: number;
+        location: CollectionLocation;
+      }[] = [];
+
+      for (const { cardId, quantity } of copies) {
+        added += quantity;
+        const row = atLocation.get(cardId);
+        if (row) {
+          const { error: updateError } = await supabase
+            .from(tables.collectionItems)
+            .update({ quantity: row.quantity + quantity })
+            .eq("id", row.id);
+          if (updateError) throw updateError;
+        } else {
+          inserts.push({
+            user_id: user.id,
+            card_id: cardId,
+            quantity,
+            location,
+          });
+        }
+      }
+
+      if (inserts.length) {
+        const { error: insertError } = await supabase
+          .from(tables.collectionItems)
+          .insert(inserts);
+        if (insertError) throw insertError;
+      }
+
+      return { added };
+    },
+    onSuccess: (data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["collection"] });
+      if (!data.added) {
+        toast.success("You already own every card in this list");
+        return;
+      }
+      toast.success(
+        `Added ${data.added} ${data.added === 1 ? "copy" : "copies"} to your ${vars.location}`,
+      );
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Couldn't add missing copies");
     },
   });
 }

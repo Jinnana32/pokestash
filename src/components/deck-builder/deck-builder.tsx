@@ -9,13 +9,13 @@ import {
   ClipboardCopy,
   Eye,
   ImageIcon,
+  Layers,
   LayoutGrid,
   List,
   Loader2,
   Minus,
   MoreHorizontal,
   Pencil,
-  Play,
   Plus,
   Search,
   Trophy,
@@ -24,11 +24,13 @@ import { toast } from "sonner";
 
 import { CoverPickerDialog } from "@/components/binders/cover-picker-dialog";
 import { CardFilterSheet } from "@/components/cards/card-filter-sheet";
+import { AddMissingCopiesDialog } from "@/components/deck-builder/add-missing-copies-dialog";
 import {
   AddToCollectionPopover,
   CopyPips,
 } from "@/components/deck-builder/add-to-collection-popover";
 import { CardDetailsDialog } from "@/components/deck-builder/card-details-dialog";
+import { UnownedAddDialog } from "@/components/deck-builder/unowned-add-dialog";
 import { DeckCover } from "@/components/deck-builder/deck-cover";
 import { TournamentListDialog } from "@/components/deck-builder/tournament-list-dialog";
 import { ViewDeckDialog } from "@/components/deck-builder/view-deck-dialog";
@@ -60,7 +62,11 @@ import {
   type OwnershipFilter,
 } from "@/hooks/use-card-search";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useOwnedQuantityMap } from "@/hooks/use-collection";
+import {
+  useAddMissingToCollection,
+  useAddToCollection,
+  useOwnedQuantityMap,
+} from "@/hooks/use-collection";
 import {
   maxCopiesForCard,
   pickFallbackCover,
@@ -82,7 +88,12 @@ import {
   exportDecklistText,
   type MissingCard,
 } from "@/lib/decks/export";
-import type { CardWithSet, DeckCardWithCard, DeckFormat } from "@/lib/types/database";
+import type {
+  CardWithSet,
+  CollectionLocation,
+  DeckCardWithCard,
+  DeckFormat,
+} from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 function OwnershipToggle({
@@ -306,6 +317,7 @@ function DeckSearchPanel({
   deckQtyByCard,
   ownedMap,
   missing,
+  onAddMissing,
   onAddCard,
   showSearchChrome = true,
   headerActions,
@@ -327,6 +339,7 @@ function DeckSearchPanel({
   deckQtyByCard: Map<string, number>;
   ownedMap: Map<string, number> | undefined;
   missing: MissingCard[];
+  onAddMissing?: () => void;
   onAddCard: (card: CardWithSet) => boolean;
   showSearchChrome?: boolean;
   headerActions?: ReactNode;
@@ -458,22 +471,36 @@ function DeckSearchPanel({
             You own everything in this deck.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {missing.map((item) => (
-              <li
-                key={item.cardId}
-                className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2 py-2 text-sm"
+          <div className="space-y-3">
+            {onAddMissing ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full"
+                onClick={onAddMissing}
               >
-                <div className="min-w-0">
-                  <div className="truncate font-medium">{item.name}</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {item.setLabel} {item.number} · own {item.owned}
+                <Layers className="size-3.5" />
+                Add all missing to collection
+              </Button>
+            ) : null}
+            <ul className="space-y-2">
+              {missing.map((item) => (
+                <li
+                  key={item.cardId}
+                  className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2 py-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{item.name}</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {item.setLabel} {item.number} · own {item.owned}
+                    </div>
                   </div>
-                </div>
-                <Badge variant="destructive">need {item.needed}</Badge>
-              </li>
-            ))}
-          </ul>
+                  <Badge variant="destructive">need {item.needed}</Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </TabsContent>
     </Tabs>
@@ -487,6 +514,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const { data: sets } = useSets();
   const updateDeck = useUpdateDeck(deckId);
   const setQty = useSetDeckCardQuantity(deckId);
+  const addToCollection = useAddToCollection();
+  const addMissingToCollection = useAddMissingToCollection();
 
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q, 350);
@@ -503,6 +532,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [nameEditing, setNameEditing] = useState(false);
   const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
+  const [pendingUnowned, setPendingUnowned] = useState<CardWithSet | null>(null);
+  const [missingOpen, setMissingOpen] = useState(false);
 
   useEffect(() => {
     if (deck?.name) setDeckName(deck.name);
@@ -547,6 +578,31 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
     () => computeMissing(deckCards ?? [], ownedMap ?? new Map()),
     [deckCards, ownedMap],
   );
+  const missingCopyCount = useMemo(
+    () => missing.reduce((sum, item) => sum + item.needed, 0),
+    [missing],
+  );
+
+  function openAddMissing() {
+    if (!missing.length) {
+      toast.success("You already own every card in this list");
+      return;
+    }
+    window.setTimeout(() => setMissingOpen(true), 0);
+  }
+
+  function addAllMissing(location: CollectionLocation) {
+    addMissingToCollection.mutate(
+      {
+        items: missing.map((item) => ({
+          cardId: item.cardId,
+          quantity: item.needed,
+        })),
+        location,
+      },
+      { onSuccess: () => setMissingOpen(false) },
+    );
+  }
 
   const sortedDeckCards = useMemo(() => {
     let rows = [...(deckCards ?? [])];
@@ -570,6 +626,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
     delta: number,
     card: CardWithSet,
     ensureCard = false,
+    allowUnowned = false,
   ): boolean {
     const current = deckQtyByCard.get(cardId) ?? 0;
     const next = current + delta;
@@ -580,7 +637,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         return false;
       }
       const owned = ownedMap?.get(cardId) ?? 0;
-      if (!draftMode && next > owned) {
+      if (!draftMode && !allowUnowned && next > owned) {
         toast.error("Not enough copies in your collection");
         return false;
       }
@@ -594,6 +651,43 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
       cardPreview: card,
     });
     return true;
+  }
+
+  function requestAddCard(card: CardWithSet): boolean {
+    const current = deckQtyByCard.get(card.id) ?? 0;
+    const owned = ownedMap?.get(card.id) ?? 0;
+    if (current >= maxCopiesForCard(card)) {
+      toast.error(`Max ${maxCopiesForCard(card)} copies of ${card.name}`);
+      return false;
+    }
+    if (ownedMap && owned <= current) {
+      setDetailsCard(null);
+      setPendingUnowned(card);
+      return false;
+    }
+    return bump(card.id, 1, card, true);
+  }
+
+  function addPendingToList() {
+    if (!pendingUnowned) return;
+    const added = bump(pendingUnowned.id, 1, pendingUnowned, true, true);
+    if (added) toast.success(`Added ${pendingUnowned.name} to the list`);
+    setPendingUnowned(null);
+  }
+
+  function addPendingToCollection(location: CollectionLocation) {
+    if (!pendingUnowned) return;
+    const card = pendingUnowned;
+    addToCollection.mutate(
+      { cardId: card.id, quantity: 1, location, quiet: true },
+      {
+        onSuccess: () => {
+          bump(card.id, 1, card, true, true);
+          toast.success(`Added ${card.name} to your ${location} and the list`);
+          setPendingUnowned(null);
+        },
+      },
+    );
   }
 
   function copyList() {
@@ -633,7 +727,15 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const deckComplete = counts.total === 60;
 
   const moreMenu = (
-    <DropdownMenuContent align="end" className="w-52">
+    <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuItem
+        onClick={() => {
+          window.setTimeout(() => setNameEditing(true), 0);
+        }}
+      >
+        <Pencil className="size-4" />
+        Rename
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={() => setViewOpen(true)}>
         <Eye className="size-4" />
         View deck
@@ -645,6 +747,13 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
       <DropdownMenuItem onClick={() => setCoverOpen(true)}>
         <ImageIcon className="size-4" />
         Change cover
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!missing.length}
+        onClick={openAddMissing}
+      >
+        <Layers className="size-4" />
+        Add missing copies
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem
@@ -713,6 +822,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                 className="h-9 min-w-0 flex-1 font-semibold"
                 value={deckName}
                 autoFocus
+                enterKeyHint="done"
                 onValueChange={setDeckName}
                 onBlur={saveDeckName}
                 onKeyDown={(e) => {
@@ -724,31 +834,28 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                 }}
               />
             ) : (
-              <>
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-0.5 text-left hover:bg-muted/70"
+                onClick={() => setNameEditing(true)}
+                aria-label="Rename deck"
+              >
                 <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">
                   {deckName || deck.name}
                 </h1>
-                <button
-                  type="button"
-                  className="hidden shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
-                  onClick={() => setNameEditing(true)}
-                  aria-label="Rename deck"
-                >
-                  <Pencil className="size-3.5" />
-                </button>
-              </>
+                <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
+              </button>
             )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
             <Button
               size="sm"
-              className="gap-1 px-3"
+              className="px-3"
               nativeButton={false}
               render={<Link href={`/decks/${deck.id}/play`} />}
             >
-              <Play className="size-3.5 fill-current" />
-              Play
+              Test hands
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -769,12 +876,11 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
           <div className="ml-auto hidden items-center gap-2 lg:flex">
             <Button
               size="sm"
-              className="gap-1.5 px-4"
+              className="px-4"
               nativeButton={false}
               render={<Link href={`/decks/${deck.id}/play`} />}
             >
-              <Play className="size-3.5 fill-current" />
-              Play
+              Test hands
             </Button>
             <Button variant="outline" size="sm" onClick={copyList}>
               <ClipboardCopy className="size-3.5" />
@@ -954,7 +1060,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
             deckQtyByCard={deckQtyByCard}
             ownedMap={ownedMap}
             missing={missing}
-            onAddCard={(card) => bump(card.id, 1, card, true)}
+            onAddMissing={openAddMissing}
+            onAddCard={requestAddCard}
             headerActions={
               <>
                 <CardFilterSheet value={filters} onApply={setFilters} sets={sets} />
@@ -1002,7 +1109,8 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
               deckQtyByCard={deckQtyByCard}
               ownedMap={ownedMap}
               missing={missing}
-              onAddCard={(card) => bump(card.id, 1, card, true)}
+              onAddMissing={openAddMissing}
+              onAddCard={requestAddCard}
               searchAutoFocus
               nativeScroll
             />
@@ -1035,11 +1143,28 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         card={detailsCard}
         open={!!detailsCard}
         entry="deck"
-        deckQuantities={deckQtyByCard}
-        onAddToDeck={(card) => bump(card.id, 1, card, true)}
+        onAddToDeck={requestAddCard}
         onOpenChange={(open) => {
           if (!open) setDetailsCard(null);
         }}
+      />
+      <UnownedAddDialog
+        card={pendingUnowned}
+        owned={pendingUnowned ? (ownedMap?.get(pendingUnowned.id) ?? 0) : 0}
+        pending={addToCollection.isPending}
+        onOpenChange={(open) => {
+          if (!open) setPendingUnowned(null);
+        }}
+        onListOnly={addPendingToList}
+        onAddToCollection={addPendingToCollection}
+      />
+      <AddMissingCopiesDialog
+        open={missingOpen}
+        onOpenChange={setMissingOpen}
+        cardCount={missing.length}
+        copyCount={missingCopyCount}
+        pending={addMissingToCollection.isPending}
+        onConfirm={addAllMissing}
       />
     </div>
   );

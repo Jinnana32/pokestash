@@ -13,7 +13,7 @@ import type {
   LimitlessTournament,
   OfficialDecklist,
 } from "@/lib/limitless/client";
-import type { DeckFormat } from "@/lib/types/database";
+import type { CollectionLocation, DeckFormat } from "@/lib/types/database";
 
 const STALE_TIME = 60 * 60 * 1000;
 
@@ -98,7 +98,12 @@ export function useDecklist(listId: string | null) {
 export function useCreateDeckFromList() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { name: string; format: DeckFormat; decklist: LimitlessDecklist }) => {
+    mutationFn: async (input: {
+      name: string;
+      format: DeckFormat;
+      decklist: LimitlessDecklist;
+      addToCollection?: { location: CollectionLocation };
+    }) => {
       const res = await fetch("/api/decks/from-list", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -106,10 +111,16 @@ export function useCreateDeckFromList() {
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error ?? "Couldn't create deck");
-      return body.data as { deckId: string; unresolved: LimitlessCardEntry[] };
+      return body.data as {
+        deckId: string;
+        unresolved: LimitlessCardEntry[];
+        addedToCollection: number;
+        collectionError: string | null;
+      };
     },
-    onSuccess: () => {
+    onSuccess: (_data, input) => {
       void queryClient.invalidateQueries({ queryKey: ["decks"] });
+      if (input.addToCollection) void queryClient.invalidateQueries({ queryKey: ["collection"] });
     },
   });
 }

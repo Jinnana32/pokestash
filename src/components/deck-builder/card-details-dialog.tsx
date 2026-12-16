@@ -12,10 +12,7 @@ import {
 } from "lucide-react";
 
 import { EnergyCost } from "@/components/cards/energy-icon";
-import {
-  AddToCollectionPopover,
-  readSavedLocation,
-} from "@/components/deck-builder/add-to-collection-popover";
+import { readSavedLocation } from "@/components/deck-builder/add-to-collection-popover";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -492,8 +489,6 @@ function ModalActions({
   entry,
   card,
   owned,
-  needsCollection,
-  collectionTarget,
   onAddToDeck,
   collectionItem,
   onCollectionEmpty,
@@ -501,8 +496,6 @@ function ModalActions({
   entry: CardDetailsEntry;
   card: CardWithSet;
   owned: number;
-  needsCollection: boolean;
-  collectionTarget: number;
   onAddToDeck?: () => void;
   collectionItem?: CollectionItemWithCard | null;
   onCollectionEmpty?: () => void;
@@ -510,28 +503,16 @@ function ModalActions({
   if (entry === "playtest") return null;
 
   if (entry === "deck") {
-    const addButton = (
-      <Button
-        variant="secondary"
-        className="h-auto min-w-[4.5rem] flex-col gap-1 px-2 py-2"
-        onClick={needsCollection ? undefined : onAddToDeck}
-      >
-        <Layers className="size-4" />
-        <span className="text-[10px] leading-tight">Add to deck</span>
-      </Button>
-    );
     return (
       <div className="mt-3 flex flex-wrap justify-center gap-2">
-        {needsCollection ? (
-          <AddToCollectionPopover
-            card={card}
-            deckQty={collectionTarget}
-            owned={owned}
-            trigger={addButton}
-          />
-        ) : (
-          addButton
-        )}
+        <Button
+          variant="secondary"
+          className="h-auto min-w-[4.5rem] flex-col gap-1 px-2 py-2"
+          onClick={onAddToDeck}
+        >
+          <Layers className="size-4" />
+          <span className="text-[10px] leading-tight">Add to deck</span>
+        </Button>
       </div>
     );
   }
@@ -595,7 +576,6 @@ export function CardDetailsDialog({
   open,
   onOpenChange,
   entry = "deck",
-  deckQuantities,
   onAddToDeck,
   collectionItem,
 }: {
@@ -603,7 +583,6 @@ export function CardDetailsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entry?: CardDetailsEntry;
-  deckQuantities?: Map<string, number>;
   onAddToDeck?: (card: CardWithSet) => void;
   collectionItem?: CollectionItemWithCard | null;
 }) {
@@ -628,9 +607,6 @@ export function CardDetailsDialog({
     card?.image_large ??
     card?.image_small;
   const owned = activeCard ? (ownedMap?.get(activeCard.id) ?? 0) : 0;
-  const deckQty = activeCard ? (deckQuantities?.get(activeCard.id) ?? 0) : 0;
-  const needsCollection = entry === "deck" && owned < deckQty + 1;
-  const collectionTarget = owned < deckQty ? Math.max(deckQty, 1) : deckQty + 1;
   const title = details.data?.name ?? card?.name ?? "Card details";
 
   return (
@@ -697,8 +673,6 @@ export function CardDetailsDialog({
                   entry={entry}
                   card={activeCard}
                   owned={owned}
-                  needsCollection={needsCollection}
-                  collectionTarget={collectionTarget}
                   onAddToDeck={
                     onAddToDeck && activeCard ? () => onAddToDeck(activeCard) : undefined
                   }

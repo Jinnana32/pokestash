@@ -4,9 +4,11 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Grid3x3, Loader2, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
-import { LocationToggle, readSavedLocation } from "@/components/deck-builder/add-to-collection-popover";
+import {
+  AddMissingCopiesField,
+  readSavedLocation,
+} from "@/components/deck-builder/add-to-collection-popover";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useCreateDeckFromCards } from "@/hooks/use-deck-import";
 import type { ImportCardPreview } from "@/lib/decks/import-types";
@@ -292,11 +294,12 @@ export function RecognitionResults({
       </div>
 
       <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center">
-        <label className="flex flex-1 flex-wrap items-center gap-2 text-sm">
-          <Checkbox checked={addToCollection} onCheckedChange={(v) => setAddToCollection(Boolean(v))} />
-          <span>Also add missing copies to my collection</span>
-          {addToCollection ? <LocationToggle value={location} onChange={setLocation} className="w-48" /> : null}
-        </label>
+        <AddMissingCopiesField
+          checked={addToCollection}
+          onCheckedChange={setAddToCollection}
+          location={location}
+          onLocationChange={setLocation}
+        />
         <Button onClick={submit} disabled={create.isPending || blocked} className="shrink-0">
           {create.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
           {create.isPending ? "Creating…" : "Create deck"}

@@ -4,6 +4,7 @@ import { useState, type ReactElement } from "react";
 import { Loader2, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Popover,
   PopoverContent,
@@ -38,6 +39,30 @@ export function saveLocation(value: CollectionLocation) {
   } catch {
     /* storage unavailable */
   }
+}
+
+export function AddMissingCopiesField({
+  checked,
+  onCheckedChange,
+  location,
+  onLocationChange,
+  className,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  location: CollectionLocation;
+  onLocationChange: (location: CollectionLocation) => void;
+  className?: string;
+}) {
+  return (
+    <label className={cn("flex flex-1 flex-wrap items-center gap-2 text-sm", className)}>
+      <Checkbox checked={checked} onCheckedChange={(v) => onCheckedChange(Boolean(v))} />
+      <span>Add missing copies to my collection</span>
+      {checked ? (
+        <LocationToggle value={location} onChange={onLocationChange} className="w-48" />
+      ) : null}
+    </label>
+  );
 }
 
 export function LocationToggle({
