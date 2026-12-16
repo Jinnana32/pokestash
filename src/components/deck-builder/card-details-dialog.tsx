@@ -38,6 +38,7 @@ import type {
   CardPrintPrice,
   JapanesePrint,
 } from "@/lib/cards/details";
+import { CollectionLocationBadge } from "@/components/collection/collection-location-badge";
 import type { CardWithSet, CollectionItemWithCard } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
@@ -379,15 +380,22 @@ function CollectionAddButton({ cardId }: { cardId: string }) {
 function CollectionQuantityEditor({
   items,
   cardId,
+  focusItem,
+  onEmpty,
 }: {
   items: CollectionItemWithCard[];
   cardId: string;
+  focusItem?: CollectionItemWithCard | null;
+  onEmpty?: () => void;
 }) {
   const upsert = useUpsertCollectionItem();
   const remove = useDeleteCollectionItem();
   const add = useAddToCollection();
   const total = items.reduce((sum, item) => sum + item.quantity, 0);
-  const primary = items[0];
+  const primary =
+    focusItem && items.some((item) => item.id === focusItem.id)
+      ? items.find((item) => item.id === focusItem.id)!
+      : items[0];
 
   if (!primary) {
     return (
@@ -405,56 +413,76 @@ function CollectionQuantityEditor({
     );
   }
 
+  const rowQty = primary.quantity;
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5">
+    <div className="flex w-full max-w-sm flex-col items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+        <CollectionLocationBadge location={primary.location} className="text-[10px]" />
+        <span>
+          {total !== rowQty ? `${total} total owned` : "In your collection"}
+        </span>
+      </div>
+      <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
         <Button
-          size="icon-sm"
+          size="icon"
           variant="ghost"
+          className="size-11 sm:size-8"
           aria-label="Decrease quantity"
           disabled={upsert.isPending || remove.isPending}
           onClick={() => {
-            const next = primary.quantity - 1;
-            if (next <= 0) remove.mutate(primary.id);
-            else
+            const next = rowQty - 1;
+            if (next <= 0) {
+              remove.mutate(primary.id, { onSuccess: () => onEmpty?.() });
+            } else {
               upsert.mutate({
                 cardId,
                 quantity: next,
                 location: primary.location,
                 notes: primary.notes ?? undefined,
               });
+            }
           }}
         >
-          <Minus className="size-3.5" />
+          <Minus className="size-4 sm:size-3.5" />
         </Button>
-        <span className="min-w-8 text-center text-sm font-semibold tabular-nums">{total}</span>
+        <span className="min-w-12 text-center text-xl font-semibold tabular-nums sm:text-lg">
+          {rowQty}
+        </span>
         <Button
-          size="icon-sm"
+          size="icon"
           variant="ghost"
+          className="size-11 sm:size-8"
           aria-label="Increase quantity"
           disabled={upsert.isPending}
           onClick={() =>
             upsert.mutate({
               cardId,
-              quantity: primary.quantity + 1,
+              quantity: rowQty + 1,
               location: primary.location,
               notes: primary.notes ?? undefined,
             })
           }
         >
-          <Plus className="size-3.5" />
+          <Plus className="size-4 sm:size-3.5" />
         </Button>
       </div>
       <Button
         variant="destructive"
         size="sm"
+        className="h-10 px-4 sm:h-8"
         disabled={remove.isPending}
         onClick={() => {
+          if (focusItem) {
+            remove.mutate(primary.id, { onSuccess: () => onEmpty?.() });
+            return;
+          }
           for (const item of items) remove.mutate(item.id);
+          onEmpty?.();
         }}
       >
         <Trash2 className="size-3.5" />
-        Remove
+        {focusItem ? "Remove stack" : "Remove all"}
       </Button>
     </div>
   );
@@ -467,6 +495,8 @@ function ModalActions({
   needsCollection,
   collectionTarget,
   onAddToDeck,
+  collectionItem,
+  onCollectionEmpty,
 }: {
   entry: CardDetailsEntry;
   card: CardWithSet;
@@ -474,6 +504,8 @@ function ModalActions({
   needsCollection: boolean;
   collectionTarget: number;
   onAddToDeck?: () => void;
+  collectionItem?: CollectionItemWithCard | null;
+  onCollectionEmpty?: () => void;
 }) {
   if (entry === "playtest") return null;
 
@@ -504,17 +536,29 @@ function ModalActions({
     );
   }
 
-  return <CollectionModalActions entry={entry} card={card} owned={owned} />;
+  return (
+    <CollectionModalActions
+      entry={entry}
+      card={card}
+      owned={owned}
+      collectionItem={collectionItem}
+      onCollectionEmpty={onCollectionEmpty}
+    />
+  );
 }
 
 function CollectionModalActions({
   entry,
   card,
   owned,
+  collectionItem,
+  onCollectionEmpty,
 }: {
   entry: CardDetailsEntry;
   card: CardWithSet;
   owned: number;
+  collectionItem?: CollectionItemWithCard | null;
+  onCollectionEmpty?: () => void;
 }) {
   const { data: items } = useCollection();
   const cardItems = useMemo(
@@ -524,8 +568,13 @@ function CollectionModalActions({
 
   if (entry === "collection-item") {
     return (
-      <div className="mt-3 flex justify-center">
-        <CollectionQuantityEditor items={cardItems} cardId={card.id} />
+      <div className="mt-3 flex justify-center px-2">
+        <CollectionQuantityEditor
+          items={cardItems}
+          cardId={card.id}
+          focusItem={collectionItem}
+          onEmpty={onCollectionEmpty}
+        />
       </div>
     );
   }
@@ -533,7 +582,7 @@ function CollectionModalActions({
   return (
     <div className="mt-3 flex flex-wrap justify-center gap-2">
       {owned > 0 && entry === "collection" ? (
-        <CollectionQuantityEditor items={cardItems} cardId={card.id} />
+        <CollectionQuantityEditor items={cardItems} cardId={card.id} onEmpty={onCollectionEmpty} />
       ) : (
         <CollectionAddButton cardId={card.id} />
       )}
@@ -548,6 +597,7 @@ export function CardDetailsDialog({
   entry = "deck",
   deckQuantities,
   onAddToDeck,
+  collectionItem,
 }: {
   card: CardWithSet | null;
   open: boolean;
@@ -555,6 +605,7 @@ export function CardDetailsDialog({
   entry?: CardDetailsEntry;
   deckQuantities?: Map<string, number>;
   onAddToDeck?: (card: CardWithSet) => void;
+  collectionItem?: CollectionItemWithCard | null;
 }) {
   const [printId, setPrintId] = useState<string | null>(null);
   const [printsOpen, setPrintsOpen] = useState(false);
@@ -651,6 +702,8 @@ export function CardDetailsDialog({
                   onAddToDeck={
                     onAddToDeck && activeCard ? () => onAddToDeck(activeCard) : undefined
                   }
+                  collectionItem={collectionItem}
+                  onCollectionEmpty={() => onOpenChange(false)}
                 />
               ) : null}
             </div>

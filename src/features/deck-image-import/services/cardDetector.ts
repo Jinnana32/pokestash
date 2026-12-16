@@ -7,7 +7,14 @@ import type {
   RecognitionStrategy,
   RgbaImage,
 } from "../types/deckRecognition";
-import { CARD_ASPECT, clampBox, median, roundBox, scaleBox } from "../utils/imageGeometry";
+import {
+  CARD_ASPECT,
+  clampBox,
+  inscribedCenterCardBox,
+  median,
+  roundBox,
+  scaleBox,
+} from "../utils/imageGeometry";
 import { boxBlur, sobel, toGray, type Gradients } from "./imagePreprocessor";
 
 type Blob = { box: Box; area: number; fill: number; cx: number; cy: number };
@@ -358,6 +365,33 @@ export const TournamentPosterStrategy: RecognitionStrategy = {
 };
 
 export const STRATEGIES: RecognitionStrategy[] = [TournamentPosterStrategy];
+
+/** One card region for camera capture / single-photo matching. */
+export function singleCardRawLayout(
+  img: RgbaImage,
+  cardBox?: Box,
+): RawLayout {
+  const box = clampBox(
+    cardBox ?? inscribedCenterCardBox(img.width, img.height),
+    img.width,
+    img.height,
+  );
+  return {
+    rows: 1,
+    cols: 1,
+    cells: [
+      {
+        index: 0,
+        row: 0,
+        col: 0,
+        cardBox: box,
+        badgeBox: null,
+        inferred: false,
+      },
+    ],
+    notes: [cardBox ? "Card region adjusted." : "Card centered in frame."],
+  };
+}
 
 /** Maps a processing-space layout back to original-image coordinates. */
 export function toDetectedLayout(raw: RawLayout, scale: number, strategy: string): DetectedLayout {

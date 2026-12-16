@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -129,6 +129,112 @@ function formatDate(iso: string) {
   });
 }
 
+function DeckListViewToggle({
+  value,
+  onChange,
+  className,
+}: {
+  value: "grid" | "list";
+  onChange: (value: "grid" | "list") => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex shrink-0 rounded-lg border bg-background p-0.5",
+        className,
+      )}
+    >
+      {(
+        [
+          ["grid", "Grid view", LayoutGrid],
+          ["list", "List view", List],
+        ] as const
+      ).map(([mode, label, Icon]) => (
+        <button
+          key={mode}
+          type="button"
+          className={cn(
+            "rounded-md p-1.5 transition-colors",
+            value === mode
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => onChange(mode)}
+          aria-label={label}
+          aria-pressed={value === mode}
+        >
+          <Icon className="size-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DeckFilterPillsRow({
+  formatFilter,
+  setFormatFilter,
+  formatCounts,
+  statusFilter,
+  setStatusFilter,
+  statusCounts,
+  className,
+}: {
+  formatFilter: FormatFilter;
+  setFormatFilter: (value: FormatFilter) => void;
+  formatCounts: ReturnType<typeof countByFormat>;
+  statusFilter: StatusFilter;
+  setStatusFilter: Dispatch<SetStateAction<StatusFilter>>;
+  statusCounts: ReturnType<typeof countByStatus>;
+  className?: string;
+}) {
+  return (
+    <div className={cn("-mx-1 flex gap-2 overflow-x-auto px-1", className)}>
+      <FilterPill
+        active={formatFilter === "all"}
+        onClick={() => setFormatFilter("all")}
+        label={`All Decks (${formatCounts.all})`}
+      />
+      <FilterPill
+        active={formatFilter === "standard"}
+        onClick={() => setFormatFilter("standard")}
+        label={`Standard (${formatCounts.standard})`}
+      />
+      <FilterPill
+        active={formatFilter === "expanded"}
+        onClick={() => setFormatFilter("expanded")}
+        label={`Expanded (${formatCounts.expanded})`}
+      />
+      <span
+        aria-hidden
+        className="mx-1 hidden h-7 w-px shrink-0 self-center bg-border sm:block"
+      />
+      <FilterPill
+        active={statusFilter === "ready"}
+        onClick={() =>
+          setStatusFilter((s) => (s === "ready" ? "all" : "ready"))
+        }
+        label={`Ready (${statusCounts.ready})`}
+        tone="ready"
+      />
+      <FilterPill
+        active={statusFilter === "missing_cards"}
+        onClick={() =>
+          setStatusFilter((s) => (s === "missing_cards" ? "all" : "missing_cards"))
+        }
+        label={`Missing Cards (${statusCounts.missing_cards})`}
+        tone="missing"
+      />
+      <FilterPill
+        active={statusFilter === "draft"}
+        onClick={() => setStatusFilter((s) => (s === "draft" ? "all" : "draft"))}
+        label={`Draft (${statusCounts.draft})`}
+        tone="draft"
+      />
+    </div>
+  );
+}
+
 export function DecksList() {
   const { data: decks, isLoading, error } = useDecks();
   const { data: ownedMap } = useOwnedQuantityMap();
@@ -199,125 +305,118 @@ export function DecksList() {
     onDelete: () => setPendingDelete(deck),
   });
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Your Decks</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage your Pokémon TCG decks.
-          </p>
-        </div>
-        <Button onClick={() => openCreate()}>
-          <Plus className="size-4" />
-          Create Deck
-        </Button>
-      </div>
+  const sortSelect = (
+    <Select
+      value={sort}
+      onValueChange={(v) => setSort((v ?? "updated") as DeckSort)}
+    >
+      <SelectTrigger
+        className="h-10 w-full min-w-0 sm:h-8 sm:w-[11.25rem]"
+        aria-label="Sort decks"
+      >
+        <SelectValue>{(v: DeckSort) => SORT_LABELS[v]}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {(Object.keys(SORT_LABELS) as DeckSort[]).map((id) => (
+          <SelectItem key={id} value={id}>
+            {SORT_LABELS[id]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
-      {hasDecks ? (
-        <div className="space-y-3">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-              <Input
-                className="pl-8"
-                placeholder="Search decks…"
-                value={q}
-                onValueChange={setQ}
-                aria-label="Search decks"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={sort}
-                onValueChange={(v) => setSort((v ?? "updated") as DeckSort)}
-              >
-                <SelectTrigger className="w-[180px]" aria-label="Sort decks">
-                  <SelectValue>{(v: DeckSort) => SORT_LABELS[v]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(SORT_LABELS) as DeckSort[]).map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {SORT_LABELS[id]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="flex rounded-md border p-0.5">
-                {(
-                  [
-                    ["grid", "Grid view", LayoutGrid],
-                    ["list", "List view", List],
-                  ] as const
-                ).map(([value, label, Icon]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={cn(
-                      "rounded p-1.5 transition",
-                      view === value
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                    onClick={() => setView(value)}
-                    aria-label={label}
-                    aria-pressed={view === value}
-                  >
-                    <Icon className="size-3.5" />
-                  </button>
-                ))}
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <header className="-mx-4 border-b bg-card sm:mx-0 sm:border-0 sm:bg-transparent">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 sm:items-end sm:px-0 sm:py-0">
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold tracking-tight sm:text-2xl">
+              Your Decks
+            </h1>
+            <p className="mt-0.5 text-xs text-muted-foreground sm:mt-1 sm:text-sm">
+              Manage your Pokémon TCG decks.
+            </p>
+          </div>
+          <Button
+            onClick={() => openCreate()}
+            className="hidden shrink-0 sm:inline-flex"
+          >
+            <Plus className="size-4" />
+            Create Deck
+          </Button>
+        </div>
+
+        {hasDecks ? (
+          <>
+            <div className="border-t px-4 py-2 sm:hidden">
+              <div className="relative min-w-0">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-10 rounded-xl pl-9"
+                  placeholder="Search decks…"
+                  value={q}
+                  onValueChange={setQ}
+                  aria-label="Search decks"
+                />
               </div>
             </div>
-          </div>
 
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            <FilterPill
-              active={formatFilter === "all"}
-              onClick={() => setFormatFilter("all")}
-              label={`All Decks (${formatCounts.all})`}
-            />
-            <FilterPill
-              active={formatFilter === "standard"}
-              onClick={() => setFormatFilter("standard")}
-              label={`Standard (${formatCounts.standard})`}
-            />
-            <FilterPill
-              active={formatFilter === "expanded"}
-              onClick={() => setFormatFilter("expanded")}
-              label={`Expanded (${formatCounts.expanded})`}
-            />
-            <span
-              aria-hidden
-              className="mx-1 hidden h-7 w-px shrink-0 self-center bg-border sm:block"
-            />
-            <FilterPill
-              active={statusFilter === "ready"}
-              onClick={() =>
-                setStatusFilter((s) => (s === "ready" ? "all" : "ready"))
-              }
-              label={`Ready (${statusCounts.ready})`}
-              tone="ready"
-            />
-            <FilterPill
-              active={statusFilter === "missing_cards"}
-              onClick={() =>
-                setStatusFilter((s) =>
-                  s === "missing_cards" ? "all" : "missing_cards",
-                )
-              }
-              label={`Missing Cards (${statusCounts.missing_cards})`}
-              tone="missing"
-            />
-            <FilterPill
-              active={statusFilter === "draft"}
-              onClick={() =>
-                setStatusFilter((s) => (s === "draft" ? "all" : "draft"))
-              }
-              label={`Draft (${statusCounts.draft})`}
-              tone="draft"
-            />
-          </div>
-        </div>
+            <div className="flex items-center gap-2 border-t px-4 py-2 sm:hidden">
+              <div className="min-w-0 flex-1">{sortSelect}</div>
+              <DeckListViewToggle value={view} onChange={setView} />
+            </div>
+
+            <div className="border-t px-4 py-2 sm:hidden">
+              <DeckFilterPillsRow
+                formatFilter={formatFilter}
+                setFormatFilter={setFormatFilter}
+                formatCounts={formatCounts}
+                statusFilter={statusFilter}
+                setStatusFilter={setStatusFilter}
+                statusCounts={statusCounts}
+              />
+            </div>
+
+            <div className="hidden items-center gap-2 py-4 sm:flex">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+                <Input
+                  className="pl-8"
+                  placeholder="Search decks…"
+                  value={q}
+                  onValueChange={setQ}
+                  aria-label="Search decks"
+                />
+              </div>
+              {sortSelect}
+              <DeckListViewToggle value={view} onChange={setView} />
+            </div>
+
+            <div className="hidden pb-1 sm:block">
+              <DeckFilterPillsRow
+                formatFilter={formatFilter}
+                setFormatFilter={setFormatFilter}
+                formatCounts={formatCounts}
+                statusFilter={statusFilter}
+                setStatusFilter={setStatusFilter}
+                statusCounts={statusCounts}
+              />
+            </div>
+          </>
+        ) : null}
+      </header>
+
+      {!create.open ? (
+        <Button
+          type="button"
+          size="icon-lg"
+          className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 size-14 rounded-full shadow-lg sm:hidden"
+          aria-label="Create deck"
+          onClick={() => openCreate()}
+        >
+          <Plus className="size-6" />
+        </Button>
       ) : null}
 
       {isLoading ? (
@@ -691,10 +790,13 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
         build from scratch. Cards you don&apos;t own stay greyed out so you know
         what to pick up.
       </p>
-      <Button className="mt-6" onClick={onCreate}>
+      <Button className="mt-6 hidden sm:inline-flex" onClick={onCreate}>
         <Plus className="size-4" />
         Create Deck
       </Button>
+      <p className="mt-6 text-sm text-muted-foreground sm:hidden">
+        Tap the + button below to create a deck.
+      </p>
     </div>
   );
 }

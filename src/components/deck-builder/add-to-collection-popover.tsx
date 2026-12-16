@@ -12,6 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useAddToCollection } from "@/hooks/use-collection";
+import { collectionLocationEmphasisClass } from "@/lib/collection/location-style";
 import type { CardWithSet, CollectionLocation } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +63,7 @@ export function LocationToggle({
           className={cn(
             "rounded-md px-2 py-3 text-sm font-medium transition sm:py-1.5 sm:text-xs",
             value === l.value
-              ? "bg-background shadow-sm"
+              ? collectionLocationEmphasisClass(l.value)
               : "text-muted-foreground hover:text-foreground",
           )}
         >

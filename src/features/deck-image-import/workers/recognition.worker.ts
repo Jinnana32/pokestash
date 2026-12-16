@@ -4,6 +4,7 @@ import { cropBadgeForOcr, cropNameStrip } from "../services/cardCropper";
 import {
   STRATEGIES,
   cellsFromManualGrid,
+  singleCardRawLayout,
   toDetectedLayout,
 } from "../services/cardDetector";
 import { matchCard, parseIndex, type ParsedIndex } from "../services/cardMatcher";
@@ -18,7 +19,7 @@ import { prepareImage, type PreparedImage } from "../services/imagePreprocessor"
 import { loadOpenCv, orbInliers } from "../services/orbVerifier";
 import { DIGIT_MIN_MARGIN, DIGIT_MIN_SCORE } from "../services/quantityExtractor";
 import type { RawLayout, RgbaImage } from "../types/deckRecognition";
-import { CARD_SIZE, cropRgba } from "../utils/imageGeometry";
+import { CARD_SIZE, clampBox, cropRgba, scaleBox } from "../utils/imageGeometry";
 import { needsOrb, normalizeName } from "../utils/recognitionScoring";
 import type { WorkerCellResult, WorkerRequest, WorkerResponse } from "./protocol";
 
@@ -162,6 +163,26 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         }
       }
       post({ type: "no_grid", runId, width: prepared.originalWidth, height: prepared.originalHeight });
+      return;
+    }
+    if (message.type === "analyze_single") {
+      post({ type: "progress", runId, stage: "preparing" });
+      if (message.bitmap) {
+        prepared = prepareImage(message.bitmap);
+        message.bitmap.close();
+      }
+      if (!prepared) throw new Error("No image loaded");
+      post({ type: "progress", runId, stage: "matching", done: 0, total: 1 });
+      await nextTick();
+      const scaledBox = message.cardBox
+        ? clampBox(
+            scaleBox(message.cardBox, prepared.scale),
+            prepared.image.width,
+            prepared.image.height,
+          )
+        : undefined;
+      const raw = singleCardRawLayout(prepared.image, scaledBox);
+      await analyzeLayout(runId, raw, "single-card");
       return;
     }
     if (message.type === "regrid") {

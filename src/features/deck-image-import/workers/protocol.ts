@@ -1,5 +1,6 @@
 import type { DigitRead } from "../services/digitTemplates";
 import type {
+  Box,
   CardCandidate,
   DetectedCell,
   DetectedLayout,
@@ -13,6 +14,7 @@ import type { ImageErrorCode } from "../utils/imageValidation";
 export type WorkerRequest =
   | { type: "init"; rows: IndexRow[] }
   | { type: "analyze"; runId: number; bitmap: ImageBitmap }
+  | { type: "analyze_single"; runId: number; bitmap?: ImageBitmap; cardBox?: Box }
   | { type: "regrid"; runId: number; manual: ManualGrid };
 
 export type WorkerCellResult = {

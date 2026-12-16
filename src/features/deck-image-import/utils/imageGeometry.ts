@@ -49,6 +49,26 @@ export function boxCenter(box: Box) {
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
 
+/** Largest centered rectangle with Pokémon card aspect ratio inside the image. */
+export function inscribedCenterCardBox(
+  width: number,
+  height: number,
+  inset = 0.92,
+): Box {
+  let w = width * inset;
+  let h = w / CARD_ASPECT;
+  if (h > height * inset) {
+    h = height * inset;
+    w = h * CARD_ASPECT;
+  }
+  return {
+    x: (width - w) / 2,
+    y: (height - h) / 2,
+    w,
+    h,
+  };
+}
+
 function bilinear(img: RgbaImage, x: number, y: number, channel: number) {
   const { width, height, data } = img;
   const fx = Math.min(Math.max(x - 0.5, 0), width - 1);

@@ -1,6 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { createClient } from "@/lib/supabase/client";
@@ -16,6 +24,74 @@ export type CollectionFilters = {
   q?: string;
 };
 
+export const COLLECTION_PAGE_SIZE = 48;
+
+export type CollectionPage = {
+  items: CollectionItemWithCard[];
+  nextOffset?: number;
+  totalRowCount: number | null;
+};
+
+const COLLECTION_SELECT =
+  "*, cards:card_id (*, sets:set_id ( id, name, series, symbol_url, ptcgo_code ))";
+
+export function filterCollectionItemsBySearch(
+  items: CollectionItemWithCard[],
+  q: string,
+) {
+  const trimmed = q.trim().toLowerCase();
+  if (!trimmed) return items;
+  return items.filter((item) => {
+    const card = item.cards;
+    return (
+      card?.name?.toLowerCase().includes(trimmed) ||
+      card?.number?.toLowerCase().includes(trimmed) ||
+      card?.id?.toLowerCase().includes(trimmed) ||
+      card?.rarity?.toLowerCase().includes(trimmed)
+    );
+  });
+}
+
+export function useCollectionInfinite(
+  filters: Pick<CollectionFilters, "location"> = {},
+) {
+  const { location = "all" } = filters;
+
+  return useInfiniteQuery({
+    queryKey: ["collection", "infinite", { location }],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const offset = pageParam as number;
+      const supabase = createClient();
+      let query = supabase
+        .from(tables.collectionItems)
+        .select(COLLECTION_SELECT, { count: offset === 0 ? "exact" : undefined })
+        .order("updated_at", { ascending: false })
+        .range(offset, offset + COLLECTION_PAGE_SIZE - 1);
+
+      if (location !== "all") {
+        query = query.eq("location", location);
+      }
+
+      const { data, error, count } = await query;
+      if (error) throw error;
+
+      const items = (data ?? []) as CollectionItemWithCard[];
+      const nextOffset =
+        items.length === COLLECTION_PAGE_SIZE
+          ? offset + COLLECTION_PAGE_SIZE
+          : undefined;
+
+      return {
+        items,
+        nextOffset,
+        totalRowCount: offset === 0 ? count : null,
+      } satisfies CollectionPage;
+    },
+    getNextPageParam: (lastPage) => lastPage.nextOffset,
+  });
+}
+
 export function useCollection(filters: CollectionFilters = {}) {
   const { location = "all", setId, q = "" } = filters;
 
@@ -25,9 +101,7 @@ export function useCollection(filters: CollectionFilters = {}) {
       const supabase = createClient();
       let query = supabase
         .from(tables.collectionItems)
-        .select(
-          "*, cards:card_id (*, sets:set_id ( id, name, series, symbol_url, ptcgo_code ))",
-        )
+        .select(COLLECTION_SELECT)
         .order("updated_at", { ascending: false });
 
       if (location !== "all") {
@@ -43,18 +117,7 @@ export function useCollection(filters: CollectionFilters = {}) {
         items = items.filter((item) => item.cards?.set_id === setId);
       }
 
-      const trimmed = q.trim().toLowerCase();
-      if (trimmed) {
-        items = items.filter((item) => {
-          const card = item.cards;
-          return (
-            card?.name?.toLowerCase().includes(trimmed) ||
-            card?.number?.toLowerCase().includes(trimmed) ||
-            card?.id?.toLowerCase().includes(trimmed) ||
-            card?.rarity?.toLowerCase().includes(trimmed)
-          );
-        });
-      }
+      items = filterCollectionItemsBySearch(items, q);
 
       return items;
     },
@@ -86,6 +149,90 @@ type UpsertInput = {
   location: CollectionLocation;
   notes?: string;
 };
+
+function isFlatCollectionListKey(key: QueryKey) {
+  return (
+    Array.isArray(key) &&
+    key[0] === "collection" &&
+    key[1] !== "qty-map" &&
+    key[1] !== "infinite"
+  );
+}
+
+function isInfiniteCollectionKey(key: QueryKey) {
+  return Array.isArray(key) && key[0] === "collection" && key[1] === "infinite";
+}
+
+function flattenCollectionPages(
+  data: InfiniteData<CollectionPage> | undefined,
+) {
+  return data?.pages.flatMap((page) => page.items) ?? [];
+}
+
+function findCollectionRow(
+  queryClient: QueryClient,
+  cardId: string,
+  location: CollectionLocation,
+) {
+  const flatQueries = queryClient.getQueriesData<CollectionItemWithCard[]>({
+    predicate: (q) => isFlatCollectionListKey(q.queryKey),
+  });
+  for (const [, list] of flatQueries) {
+    const row = list?.find(
+      (item) => item.card_id === cardId && item.location === location,
+    );
+    if (row) return row;
+  }
+
+  const infiniteQueries = queryClient.getQueriesData<InfiniteData<CollectionPage>>({
+    predicate: (q) => isInfiniteCollectionKey(q.queryKey),
+  });
+  for (const [, data] of infiniteQueries) {
+    const row = flattenCollectionPages(data).find(
+      (item) => item.card_id === cardId && item.location === location,
+    );
+    if (row) return row;
+  }
+  return undefined;
+}
+
+function patchCollectionCaches(
+  queryClient: QueryClient,
+  patch: (items: CollectionItemWithCard[]) => CollectionItemWithCard[],
+) {
+  queryClient.setQueriesData<CollectionItemWithCard[]>(
+    { predicate: (q) => isFlatCollectionListKey(q.queryKey) },
+    (old) => (old ? patch(old) : old),
+  );
+
+  queryClient.setQueriesData<InfiniteData<CollectionPage>>(
+    { predicate: (q) => isInfiniteCollectionKey(q.queryKey) },
+    (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        pages: old.pages.map((page) => ({
+          ...page,
+          items: patch(page.items),
+        })),
+      };
+    },
+  );
+}
+
+function patchQtyMap(
+  queryClient: QueryClient,
+  cardId: string,
+  delta: number,
+) {
+  queryClient.setQueryData<Map<string, number>>(["collection", "qty-map"], (old) => {
+    const map = new Map(old ?? []);
+    const next = (map.get(cardId) ?? 0) + delta;
+    if (next <= 0) map.delete(cardId);
+    else map.set(cardId, next);
+    return map;
+  });
+}
 
 export function useUpsertCollectionItem() {
   const queryClient = useQueryClient();
@@ -143,11 +290,63 @@ export function useUpsertCollectionItem() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["collection"] });
+    onMutate: async (vars) => {
+      await queryClient.cancelQueries({ queryKey: ["collection"] });
+
+      const previousFlat = queryClient.getQueriesData<CollectionItemWithCard[]>({
+        predicate: (q) => isFlatCollectionListKey(q.queryKey),
+      });
+      const previousInfinite = queryClient.getQueriesData<
+        InfiniteData<CollectionPage>
+      >({
+        predicate: (q) => isInfiniteCollectionKey(q.queryKey),
+      });
+      const previousQtyMap = queryClient.getQueryData<Map<string, number>>([
+        "collection",
+        "qty-map",
+      ]);
+
+      const existing = findCollectionRow(
+        queryClient,
+        vars.cardId,
+        vars.location,
+      );
+      const qtyDelta = existing ? vars.quantity - existing.quantity : 0;
+
+      patchCollectionCaches(queryClient, (items) => {
+        const idx = items.findIndex(
+          (item) =>
+            item.card_id === vars.cardId && item.location === vars.location,
+        );
+        if (idx < 0) return items;
+        if (vars.quantity <= 0) {
+          return items.filter((_, i) => i !== idx);
+        }
+        const next = [...items];
+        next[idx] = { ...next[idx], quantity: vars.quantity };
+        return next;
+      });
+
+      if (qtyDelta !== 0) {
+        patchQtyMap(queryClient, vars.cardId, qtyDelta);
+      }
+
+      return { previousFlat, previousInfinite, previousQtyMap };
     },
-    onError: (error: Error) => {
+    onError: (error: Error, _vars, context) => {
+      context?.previousFlat?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      context?.previousInfinite?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      if (context?.previousQtyMap) {
+        queryClient.setQueryData(["collection", "qty-map"], context.previousQtyMap);
+      }
       toast.error(error.message || "Failed to update collection");
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["collection"] });
     },
   });
 }
@@ -231,12 +430,57 @@ export function useDeleteCollectionItem() {
         .eq("id", id);
       if (error) throw error;
     },
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: ["collection"] });
+
+      const previousFlat = queryClient.getQueriesData<CollectionItemWithCard[]>({
+        predicate: (q) => isFlatCollectionListKey(q.queryKey),
+      });
+      const previousInfinite = queryClient.getQueriesData<
+        InfiniteData<CollectionPage>
+      >({
+        predicate: (q) => isInfiniteCollectionKey(q.queryKey),
+      });
+      const previousQtyMap = queryClient.getQueryData<Map<string, number>>([
+        "collection",
+        "qty-map",
+      ]);
+
+      let cardId: string | null = null;
+      let removedQty = 0;
+
+      patchCollectionCaches(queryClient, (items) => {
+        const row = items.find((item) => item.id === id);
+        if (row) {
+          cardId = row.card_id;
+          removedQty = row.quantity;
+        }
+        return items.filter((item) => item.id !== id);
+      });
+
+      if (cardId) {
+        patchQtyMap(queryClient, cardId, -removedQty);
+      }
+
+      return { previousFlat, previousInfinite, previousQtyMap };
+    },
+    onError: (error: Error, _id, context) => {
+      context?.previousFlat?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      context?.previousInfinite?.forEach(([key, data]) => {
+        queryClient.setQueryData(key, data);
+      });
+      if (context?.previousQtyMap) {
+        queryClient.setQueryData(["collection", "qty-map"], context.previousQtyMap);
+      }
+      toast.error(error.message || "Failed to remove card");
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["collection"] });
       toast.success("Removed from collection");
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "Failed to remove card");
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["collection"] });
     },
   });
 }
