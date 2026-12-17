@@ -220,7 +220,7 @@ export type {
 export type CardWithSet = CardRow & {
   sets: Pick<
     SetRow,
-    "id" | "name" | "series" | "symbol_url" | "ptcgo_code"
+    "id" | "name" | "series" | "symbol_url" | "ptcgo_code" | "release_date"
   > | null;
 };
 

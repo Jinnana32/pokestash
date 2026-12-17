@@ -91,6 +91,7 @@ function cardFromDetails(base: CardWithSet, details: CardDetails): CardWithSet {
       series: base.sets?.series ?? null,
       symbol_url: base.sets?.symbol_url ?? null,
       ptcgo_code: details.setCode,
+      release_date: base.sets?.release_date ?? null,
     },
   };
 }

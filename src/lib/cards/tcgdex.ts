@@ -156,6 +156,7 @@ function briefToCard(brief: CardBrief): CardWithSet {
       series: null,
       symbol_url: null,
       ptcgo_code: setId,
+      release_date: null,
     },
   };
 }
@@ -213,6 +214,7 @@ function mapFullCard(card: FullCard, setDetails: FullSet | null): CatalogCard {
       series: setUpsert.series,
       symbol_url: setUpsert.symbol_url,
       ptcgo_code: setUpsert.ptcgo_code,
+      release_date: setUpsert.release_date,
     },
     _setUpsert: setUpsert,
     _cardUpsert: cardUpsert,

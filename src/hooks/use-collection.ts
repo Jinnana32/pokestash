@@ -33,7 +33,7 @@ export type CollectionPage = {
 };
 
 const COLLECTION_SELECT =
-  "*, cards:card_id (*, sets:set_id ( id, name, series, symbol_url, ptcgo_code ))";
+  "*, cards:card_id (*, sets:set_id ( id, name, series, symbol_url, ptcgo_code, release_date ))";
 
 export function filterCollectionItemsBySearch(
   items: CollectionItemWithCard[],

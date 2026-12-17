@@ -16,6 +16,7 @@ import { CardFilterSheet } from "@/components/cards/card-filter-sheet";
 import { CardDetailsDialog } from "@/components/deck-builder/card-details-dialog";
 import { AddCardDialog } from "@/components/collection/add-card-dialog";
 import { CollectionLocationBadge } from "@/components/collection/collection-location-badge";
+import { CollectionSortControls } from "@/components/collection/collection-sort-controls";
 import { CsvImportDialog } from "@/components/collection/csv-import-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,11 @@ import {
   hasActiveFilters,
   type CardFilters,
 } from "@/lib/cards/filters";
+import {
+  sortCollectionItems,
+  sortNeedsFullLoad,
+  type CollectionSortKey,
+} from "@/lib/collection/sort";
 import { collectionLocationEmphasisClass } from "@/lib/collection/location-style";
 import type {
   CollectionItemWithCard,
@@ -142,6 +148,7 @@ export function CollectionView() {
   const [location, setLocation] = useState<CollectionLocation | "all">("all");
   const [filters, setFilters] = useState<CardFilters>(EMPTY_CARD_FILTERS);
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [sortKeys, setSortKeys] = useState<CollectionSortKey[]>(["updated"]);
   const [detailsItem, setDetailsItem] = useState<CollectionItemWithCard | null>(
     null,
   );
@@ -176,8 +183,8 @@ export function CollectionView() {
     if (filtersOn) {
       rows = rows.filter((item) => cardMatchesFilters(item.cards, filters));
     }
-    return rows;
-  }, [loadedItems, q, filters, filtersOn]);
+    return sortCollectionItems(rows, sortKeys);
+  }, [loadedItems, q, filters, filtersOn, sortKeys]);
 
   const totals = useMemo(() => {
     const qty = (filteredItems ?? []).reduce(
@@ -189,6 +196,7 @@ export function CollectionView() {
   }, [filteredItems]);
 
   const searching = q.trim().length > 0 || filtersOn;
+  const sortingLoaded = sortNeedsFullLoad(sortKeys);
 
   useEffect(() => {
     const node = loadMoreRef.current;
@@ -209,11 +217,17 @@ export function CollectionView() {
   }, [fetchNextPage, hasNextPage, isFetchingNextPage, filteredItems?.length]);
 
   useEffect(() => {
-    if (!searching || !hasNextPage || isFetchingNextPage) return;
+    if (!hasNextPage || isFetchingNextPage) return;
+    if (sortingLoaded) {
+      void fetchNextPage();
+      return;
+    }
+    if (!searching) return;
     if ((filteredItems?.length ?? 0) >= 12) return;
     void fetchNextPage();
   }, [
     searching,
+    sortingLoaded,
     hasNextPage,
     isFetchingNextPage,
     filteredItems?.length,
@@ -292,6 +306,10 @@ export function CollectionView() {
           </div>
         </div>
 
+        <div className="border-t px-4 py-2 sm:hidden">
+          <CollectionSortControls value={sortKeys} onChange={setSortKeys} />
+        </div>
+
         <div className="hidden items-center gap-2 py-4 sm:flex">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -329,6 +347,11 @@ export function CollectionView() {
               Clear ({filterCount})
             </button>
           ) : null}
+          <CollectionSortControls
+            value={sortKeys}
+            onChange={setSortKeys}
+            className="shrink-0"
+          />
           <CollectionViewToggle value={view} onChange={setView} className="ml-auto" />
         </div>
       </header>
@@ -377,7 +400,7 @@ export function CollectionView() {
               {isFetchingNextPage ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Loading more…
+                  {sortingLoaded ? "Loading collection to sort…" : "Loading more…"}
                 </>
               ) : (
                 "Scroll for more cards"
