@@ -17,11 +17,11 @@ import type { Box, RecognizedCard } from "../types/deckRecognition";
 import { previewFromSearch } from "../utils/cardPreview";
 
 const STATUS: Record<ReviewItem["status"], { label: string; className: string }> = {
-  matched: { label: "Matched", className: "bg-emerald-50 text-emerald-700" },
-  needs_review: { label: "Check card", className: "bg-amber-50 text-amber-800" },
-  quantity_review: { label: "Check quantity", className: "bg-amber-50 text-amber-800" },
-  unmatched: { label: "No match", className: "bg-red-50 text-red-700" },
-  manual: { label: "Added", className: "bg-sky-50 text-sky-700" },
+  matched: { label: "Matched", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200" },
+  needs_review: { label: "Check card", className: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200" },
+  quantity_review: { label: "Check quantity", className: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200" },
+  unmatched: { label: "No match", className: "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-200" },
+  manual: { label: "Added", className: "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200" },
 };
 
 function CardThumb({ src, className, children }: { src?: string | null; className?: string; children?: ReactNode }) {
@@ -193,7 +193,7 @@ export function CardMatchReview({
       onClick={onSelect}
       className={cn(
         "flex flex-col gap-2 px-2.5 py-2 transition sm:flex-row sm:items-center",
-        needsAttention && "bg-amber-50/50",
+        needsAttention && "bg-amber-50/50 dark:bg-amber-500/10",
         active && "bg-primary/5 ring-1 ring-primary/30 ring-inset",
       )}
     >
@@ -215,7 +215,7 @@ export function CardMatchReview({
           </div>
           <p className="line-clamp-2 text-[11px] text-muted-foreground">{evidenceText(item, recognized)}</p>
           {issues.map((issue) => (
-            <p key={issue} className="text-[11px] font-medium text-amber-700">
+            <p key={issue} className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
               {issue}
             </p>
           ))}
@@ -238,7 +238,7 @@ export function CardMatchReview({
         <span
           className={cn(
             "flex items-center gap-0.5 rounded-md",
-            item.quantity === null && "bg-amber-100 ring-1 ring-amber-300",
+            item.quantity === null && "bg-amber-100 ring-1 ring-amber-300 dark:bg-amber-500/15 dark:ring-amber-500/40",
           )}
         >
           <Button
@@ -259,7 +259,7 @@ export function CardMatchReview({
               const n = Number.parseInt(e.target.value, 10);
               onChange({ quantity: Number.isFinite(n) && n > 0 ? Math.min(n, 60) : null, reviewed: true });
             }}
-            className="w-7 bg-transparent text-center text-sm font-semibold tabular-nums outline-none placeholder:text-amber-700"
+            className="w-7 bg-transparent text-center text-sm font-semibold tabular-nums outline-none placeholder:text-amber-700 dark:placeholder:text-amber-400"
           />
           <Button
             size="icon-sm"

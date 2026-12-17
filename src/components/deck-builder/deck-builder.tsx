@@ -783,7 +783,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[oklch(0.97_0.01_200)]">
+    <div className="flex h-full min-h-0 flex-col bg-background">
       <header className="shrink-0 border-b bg-card">
         {/* Title row */}
         <div className="flex items-center gap-2 px-3 py-2.5">

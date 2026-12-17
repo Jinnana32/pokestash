@@ -114,6 +114,7 @@ export function BinderViewer({
               variant="outline"
               size="icon"
               className="mt-1 shrink-0 rounded-full"
+              nativeButton={false}
               render={
                 <Link href="/binders" aria-label="Back to binders">
                   <ArrowLeft className="size-4" />
@@ -167,7 +168,7 @@ export function BinderViewer({
             Full Screen
           </Button>
           {isOwner ? (
-            <Button size="sm" render={<Link href={`/binders/${binder.id}/edit`} />}>
+            <Button size="sm" nativeButton={false} render={<Link href={`/binders/${binder.id}/edit`} />}>
               <Pencil />
               Edit
             </Button>
@@ -181,7 +182,7 @@ export function BinderViewer({
           ref={stageRef}
           className={cn(
             "relative flex flex-col items-center",
-            fullscreen && "justify-center overflow-auto bg-[oklch(0.96_0.01_200)] p-6",
+            fullscreen && "justify-center overflow-auto bg-background p-6",
           )}
         >
           {fullscreen ? (

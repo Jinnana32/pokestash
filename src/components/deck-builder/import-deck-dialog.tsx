@@ -99,7 +99,7 @@ export function PrintingPicker({
               "flex max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition hover:border-primary/50",
               entry.card
                 ? "text-muted-foreground"
-                : "border-amber-300 bg-amber-50 text-amber-800",
+                : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200",
             )}
           >
             <span className="truncate">{label}</span>
@@ -193,7 +193,7 @@ function ReviewRow({
     <li
       className={cn(
         "flex items-center gap-2.5 px-2.5 py-1.5",
-        !entry.card && "bg-amber-50/60",
+        !entry.card && "bg-amber-50/60 dark:bg-amber-500/10",
       )}
     >
       <span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-[3px] bg-muted">
@@ -356,8 +356,8 @@ function ReviewStep({
           className={cn(
             "ml-auto rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums",
             total === 60
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-amber-50 text-amber-700",
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
+              : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200",
           )}
         >
           {total}/60
@@ -377,7 +377,7 @@ function ReviewStep({
       </div>
 
       {skipped.length ? (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           {skipped.length} {skipped.length === 1 ? "card" : "cards"} (
           {skippedCount} {skippedCount === 1 ? "copy" : "copies"}) couldn&apos;t

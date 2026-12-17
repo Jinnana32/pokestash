@@ -258,7 +258,7 @@ function ListRow({
         className={cn(
           "flex h-7 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-semibold tabular-nums",
           placing != null && placing <= 8
-            ? "bg-amber-100 text-amber-800"
+            ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
             : "bg-muted text-muted-foreground",
         )}
       >
@@ -930,7 +930,7 @@ export function TournamentListPanel({
               </div>
             </div>
             {format === "expanded" ? (
-              <p className="mb-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+              <p className="mb-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
                 Official Expanded events are rare, so these results can be several years old.
               </p>
             ) : null}

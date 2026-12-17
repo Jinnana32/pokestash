@@ -107,17 +107,20 @@ const STATUS_META: Record<
   ready: {
     label: "Ready",
     icon: CheckCircle2,
-    className: "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200/80",
+    className:
+      "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200/80 dark:bg-emerald-500/20 dark:text-emerald-200 dark:ring-emerald-500/35",
   },
   missing_cards: {
     label: "Missing Cards",
     icon: Layers,
-    className: "bg-amber-100 text-amber-900 ring-1 ring-amber-200/80",
+    className:
+      "bg-amber-100 text-amber-900 ring-1 ring-amber-200/80 dark:bg-amber-500/20 dark:text-amber-200 dark:ring-amber-500/35",
   },
   draft: {
     label: "Draft",
     icon: Pencil,
-    className: "bg-violet-100 text-violet-800 ring-1 ring-violet-200/80",
+    className:
+      "bg-violet-100 text-violet-800 ring-1 ring-violet-200/80 dark:bg-violet-500/20 dark:text-violet-200 dark:ring-violet-500/35",
   },
 };
 
@@ -535,11 +538,11 @@ function FilterPill({
                 ? "border-violet-600 bg-violet-600 text-white"
                 : "border-primary bg-primary text-primary-foreground"
           : tone === "ready"
-            ? "border-emerald-200 bg-background text-emerald-800 hover:bg-emerald-50"
+            ? "border-emerald-200 bg-background text-emerald-800 hover:bg-emerald-50 dark:border-emerald-500/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10"
             : tone === "missing"
-              ? "border-amber-200 bg-background text-amber-900 hover:bg-amber-50"
+              ? "border-amber-200 bg-background text-amber-900 hover:bg-amber-50 dark:border-amber-500/40 dark:text-amber-300 dark:hover:bg-amber-500/10"
               : tone === "draft"
-                ? "border-violet-200 bg-background text-violet-800 hover:bg-violet-50"
+                ? "border-violet-200 bg-background text-violet-800 hover:bg-violet-50 dark:border-violet-500/40 dark:text-violet-300 dark:hover:bg-violet-500/10"
                 : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
@@ -591,7 +594,7 @@ function OwnershipBlock({ stats }: { stats: DeckStats }) {
         <span
           className={cn(
             "shrink-0 font-medium tabular-nums",
-            complete ? "text-emerald-700" : "text-amber-700",
+            complete ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400",
           )}
         >
           {label}
@@ -751,8 +754,8 @@ function DeckListRow({ deck, ...actions }: DeckCardProps) {
             className={cn(
               "font-medium",
               deck.stats.collectionComplete
-                ? "text-emerald-700"
-                : "text-amber-700",
+                ? "text-emerald-700 dark:text-emerald-400"
+                : "text-amber-700 dark:text-amber-400",
             )}
           >
             {ownershipLabel(deck.stats)}

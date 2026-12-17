@@ -182,7 +182,9 @@ export function RecognitionResults({
         <span
           className={cn(
             "ml-auto rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums",
-            deck.totalCards === DECK_SIZE ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700",
+            deck.totalCards === DECK_SIZE
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
+              : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-200",
           )}
           title="Cards with a known quantity"
         >
@@ -201,7 +203,7 @@ export function RecognitionResults({
             className={cn(
               "rounded-full border px-2.5 py-0.5 text-xs font-medium transition",
               filter === f.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
-              f.id !== "all" && f.id !== "matched" && counts[f.id] > 0 && filter !== f.id && "border-amber-300 text-amber-800",
+              f.id !== "all" && f.id !== "matched" && counts[f.id] > 0 && filter !== f.id && "border-amber-300 text-amber-800 dark:border-amber-500/50 dark:text-amber-300",
             )}
           >
             {f.label} <span className="tabular-nums opacity-80">{counts[f.id]}</span>
@@ -210,7 +212,7 @@ export function RecognitionResults({
       </div>
 
       {outstanding === 0 && items.length ? (
-        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
           <CheckCircle2 className="size-3.5 shrink-0" />
           All cards reviewed.
           {deck.totalCards !== DECK_SIZE
@@ -218,7 +220,7 @@ export function RecognitionResults({
             : null}
         </p>
       ) : outstanding > 0 ? (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           {outstanding} {outstanding === 1 ? "card needs" : "cards need"} your attention before the deck can be
           created. Confirm, replace or remove each one.
@@ -238,7 +240,7 @@ export function RecognitionResults({
         ) : null,
       )}
       {tooMany.length ? (
-        <p className="text-xs text-amber-700">
+        <p className="text-xs text-amber-700 dark:text-amber-400">
           Some cards exceed the 4-copy limit. You can still create the deck, but it won&apos;t be tournament legal.
         </p>
       ) : null}

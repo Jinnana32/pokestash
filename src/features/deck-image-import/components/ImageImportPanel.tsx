@@ -209,7 +209,7 @@ export function ImageImportPanel({
       <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="lg:min-h-0 lg:overflow-y-auto">{preview(true)}</div>
         <div className="flex flex-col gap-3 text-sm">
-          <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             We couldn&apos;t find a card grid automatically. Drag a rectangle around the deck cards on the image, then
             enter how many rows and columns it has.
@@ -237,7 +237,7 @@ export function ImageImportPanel({
       ) : (
         <>
           {state.error ? (
-            <p className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+            <p className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/15 dark:text-red-200">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               {state.error.message}
             </p>

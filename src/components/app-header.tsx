@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Layers3, LogIn, LogOut, LayoutGrid } from "lucide-react";
 
 import { PokeSashMark } from "@/components/brand/poke-sash-mark";
+import { ZoroarkThemeSwitch } from "@/components/brand/zoroark-theme-switch";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,7 @@ export function AppHeader({
         ) : null}
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <ZoroarkThemeSwitch />
           {email ? (
             <span className="hidden text-xs text-muted-foreground md:inline">
               {email}
@@ -86,6 +88,7 @@ export function AppHeader({
           ) : (
             <Button
               size="sm"
+              nativeButton={false}
               render={
                 <Link href={`/login?next=${encodeURIComponent(pathname)}`}>
                   <LogIn className="size-3.5" />

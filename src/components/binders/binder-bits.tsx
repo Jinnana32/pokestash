@@ -16,12 +16,12 @@ const VISIBILITY_META: Record<
   unlisted: {
     label: "Unlisted",
     icon: Link2,
-    className: "bg-amber-100 text-amber-800",
+    className: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
   },
   public: {
     label: "Public",
     icon: Globe,
-    className: "bg-emerald-100 text-emerald-800",
+    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200",
   },
 };
 
@@ -61,8 +61,8 @@ export function VisibilityIcon({
 
 const AVAILABILITY_META: Record<SlotAvailability, { label: string; className: string }> = {
   showcase: { label: "Showcase", className: "bg-muted text-muted-foreground" },
-  trade: { label: "For trade", className: "bg-emerald-100 text-emerald-800" },
-  sale: { label: "For sale", className: "bg-sky-100 text-sky-800" },
+  trade: { label: "For trade", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200" },
+  sale: { label: "For sale", className: "bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200" },
 };
 
 export function AvailabilityBadge({

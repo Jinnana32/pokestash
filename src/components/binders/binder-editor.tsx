@@ -361,12 +361,12 @@ function BinderEditorWorkspace({ binder }: { binder: BinderWithPages }) {
   const selected = selectedSlot !== null ? page.slots[selectedSlot] : null;
 
   const statusBadge = dirty ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
       <span className="size-1.5 rounded-full bg-amber-500" />
       Unsaved changes
     </span>
   ) : everSaved ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">
       <span className="size-1.5 rounded-full bg-emerald-500" />
       Saved
     </span>
@@ -436,12 +436,13 @@ function BinderEditorWorkspace({ binder }: { binder: BinderWithPages }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[oklch(0.97_0.01_200)]">
+    <div className="flex h-full min-h-0 flex-col bg-background">
       {/* Toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2">
         <Button
           variant="ghost"
           size="icon-sm"
+          nativeButton={false}
           render={
             <Link href="/binders" aria-label="Back to binders">
               <ArrowLeft className="size-4" />

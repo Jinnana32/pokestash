@@ -68,7 +68,7 @@ const OPTIONS: {
     description:
       "Browse proven competitive decks from official events and tournament results.",
     icon: Trophy,
-    tone: "bg-amber-50 text-amber-600 ring-amber-100",
+    tone: "bg-amber-50 text-amber-600 ring-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/25",
     badge: "Popular",
   },
   {
@@ -84,7 +84,7 @@ const OPTIONS: {
     title: IMAGE_IMPORT_COPY.upload.title,
     description: IMAGE_IMPORT_COPY.upload.description,
     icon: ImageUp,
-    tone: "bg-violet-50 text-violet-600 ring-violet-100",
+    tone: "bg-violet-50 text-violet-600 ring-violet-100 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-500/25",
   },
   {
     view: "scratch",
@@ -122,7 +122,7 @@ function OptionRow({
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{option.title}</span>
           {option.badge ? (
-            <Badge className="h-5 bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700">
+            <Badge className="h-5 bg-emerald-50 px-1.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200">
               {option.badge}
             </Badge>
           ) : null}

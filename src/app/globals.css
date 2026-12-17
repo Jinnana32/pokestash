@@ -49,6 +49,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Poke Sash TCG — midnight, sash gold, card coral, off-white */
   --background: #f6f4ef;
   --foreground: #171b2b;
@@ -85,6 +86,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #171b2b;
   --foreground: #f6f4ef;
   --card: #1f2438;

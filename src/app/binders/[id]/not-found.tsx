@@ -14,7 +14,11 @@ export default function BinderNotFound() {
         This binder doesn&apos;t exist, or it&apos;s private. Ask the owner to
         share it as Public or Unlisted.
       </p>
-      <Button variant="outline" render={<Link href="/binders">Go to binders</Link>} />
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<Link href="/binders">Go to binders</Link>}
+      />
     </div>
   );
 }

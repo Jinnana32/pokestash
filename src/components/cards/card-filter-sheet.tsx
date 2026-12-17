@@ -237,7 +237,7 @@ export function CardFilterSheet({
         className="w-full gap-0 overflow-hidden p-0 sm:max-w-md"
         showCloseButton
       >
-        <SheetHeader className="border-b bg-[oklch(0.97_0.01_200)] px-4 py-3">
+        <SheetHeader className="border-b bg-muted/50 px-4 py-3">
           <SheetTitle>Card filters</SheetTitle>
           <SheetDescription>
             Narrow catalog search by gameplay rules or collection metadata.

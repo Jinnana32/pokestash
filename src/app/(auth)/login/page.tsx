@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
 import { PokeSashWordmark } from '@/components/brand/poke-sash-wordmark';
+import { ZoroarkThemeSwitch } from '@/components/brand/zoroark-theme-switch';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -86,6 +87,9 @@ export default function LoginPage() {
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#E7B94F33_0%,_transparent_55%),radial-gradient(ellipse_at_bottom_right,_#E76C6533_0%,_transparent_45%)]"
       />
+      <div className="absolute top-4 right-4 z-10">
+        <ZoroarkThemeSwitch />
+      </div>
       <Card className="relative w-full max-w-md border-border/80 shadow-sm">
         <CardHeader className="space-y-3">
           <PokeSashWordmark className="mx-auto h-auto w-[11.5rem]" />

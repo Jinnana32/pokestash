@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { Download, Layers3, Loader2 } from "lucide-react";
+import { Columns3, Download, Layers3, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -27,28 +27,75 @@ const CARD_RATIO = 342 / 245;
 
 type Fit = { cols: number; cardW: number; gap: number };
 
-/** Largest card width whose grid still fits every unique card in the box. */
-function fitGrid(count: number, width: number, height: number, gap: number): Fit {
-  if (count <= 0 || width <= 0 || height <= 0) return { cols: 1, cardW: 0, gap };
+function layoutForCols(count: number, cols: number, width: number, gap: number): Fit {
+  const safeCols = Math.max(1, cols);
+  const cardW = Math.max(24, (width - gap * (safeCols - 1)) / safeCols);
+  return { cols: safeCols, cardW, gap };
+}
+
+function fitsHeight(fit: Fit, count: number, height: number): boolean {
+  const rows = Math.ceil(count / fit.cols);
+  const totalH = rows * fit.cardW * CARD_RATIO + fit.gap * (rows - 1);
+  return fit.cardW > 0 && totalH <= height + 0.5;
+}
+
+/** Largest cards that still fit in the box. */
+function fitMaxCard(count: number, width: number, height: number, gap: number): Fit {
   let best: Fit = { cols: count, cardW: 0, gap };
   for (let cols = 1; cols <= count; cols++) {
-    const rows = Math.ceil(count / cols);
-    const cardW = (width - gap * (cols - 1)) / cols;
-    const cardH = cardW * CARD_RATIO;
-    const totalH = rows * cardH + gap * (rows - 1);
-    if (cardW > 0 && totalH <= height + 0.5 && cardW > best.cardW) {
-      best = { cols, cardW, gap };
+    const next = layoutForCols(count, cols, width, gap);
+    if (fitsHeight(next, count, height) && next.cardW > best.cardW) {
+      best = next;
     }
   }
   if (best.cardW === 0) {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(count * (width / height) * CARD_RATIO)));
-    const cardW = Math.max(24, (width - gap * (cols - 1)) / cols);
-    return { cols, cardW, gap };
+    const cols = Math.max(
+      1,
+      Math.ceil(Math.sqrt(count * (width / height) * CARD_RATIO)),
+    );
+    return layoutForCols(count, cols, width, gap);
   }
   return best;
 }
 
-function FitDeckGrid({ cards }: { cards: DeckCardWithCard[] }) {
+/** Default packing, or a modest extra-column layout for Wider. */
+function fitGrid(
+  count: number,
+  width: number,
+  height: number,
+  gap: number,
+  wide: boolean,
+): Fit {
+  if (count <= 0 || width <= 0 || height <= 0) return { cols: 1, cardW: 0, gap };
+
+  // Phone: 4 columns normally, 5 when Wider is on.
+  if (gap < 10) {
+    return layoutForCols(count, Math.min(count, wide ? 5 : 4), width, gap);
+  }
+
+  const compact = fitMaxCard(count, width, height, gap);
+  if (!wide) return compact;
+
+  const minW = 72;
+  const maxCols = Math.min(
+    count,
+    Math.max(compact.cols, Math.floor((width + gap) / (minW + gap))),
+  );
+  const startCols = Math.min(maxCols, compact.cols + 2);
+  for (let cols = startCols; cols <= maxCols; cols++) {
+    const next = layoutForCols(count, cols, width, gap);
+    if (fitsHeight(next, count, height)) return next;
+  }
+  return layoutForCols(count, maxCols, width, gap);
+}
+
+function FitDeckGrid({
+  cards,
+  wide,
+}: {
+  cards: DeckCardWithCard[];
+  wide: boolean;
+}) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<Fit>({ cols: 6, cardW: 0, gap: 6 });
 
@@ -57,7 +104,7 @@ function FitDeckGrid({ cards }: { cards: DeckCardWithCard[] }) {
     if (!el) return;
     const measure = () => {
       const gap = window.matchMedia("(min-width: 640px)").matches ? 10 : 4;
-      setFit(fitGrid(cards.length, el.clientWidth, el.clientHeight, gap));
+      setFit(fitGrid(cards.length, el.clientWidth, el.clientHeight, gap, wide));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -67,7 +114,7 @@ function FitDeckGrid({ cards }: { cards: DeckCardWithCard[] }) {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [cards.length]);
+  }, [cards.length, wide]);
 
   return (
     <div ref={boxRef} className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden">
@@ -107,6 +154,7 @@ export function ViewDeckDialog({
     [cards],
   );
   const counts = useMemo(() => deckCounts(sorted), [sorted]);
+  const [wide, setWide] = useState(false);
 
   function exportList() {
     if (!sorted.length) {
@@ -151,6 +199,20 @@ export function ViewDeckDialog({
             </div>
             <Button
               type="button"
+              variant={wide ? "secondary" : "outline"}
+              size="sm"
+              className="shrink-0"
+              aria-label="View wider"
+              aria-pressed={wide}
+              title="Pack cards into more columns"
+              onClick={() => setWide((value) => !value)}
+              disabled={!sorted.length}
+            >
+              <Columns3 className="size-3.5" />
+              <span className="hidden sm:inline">Wider</span>
+            </Button>
+            <Button
+              type="button"
               variant="outline"
               size="sm"
               className="shrink-0"
@@ -178,7 +240,7 @@ export function ViewDeckDialog({
               This deck is empty.
             </p>
           ) : (
-            <FitDeckGrid cards={sorted} />
+            <FitDeckGrid cards={sorted} wide={wide} />
           )}
         </div>
       </DialogContent>
