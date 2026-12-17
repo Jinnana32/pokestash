@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
+import { PasswordInput } from '@/components/auth/password-input';
 import { PokeSashWordmark } from '@/components/brand/poke-sash-wordmark';
 import { ZoroarkThemeSwitch } from '@/components/brand/zoroark-theme-switch';
 import { Button } from '@/components/ui/button';
@@ -30,7 +32,6 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [message, setMessage] = useState<string | null>(
     authError ? 'Sign-in failed. Try again.' : null,
@@ -119,7 +120,6 @@ export default function LoginPage() {
                 setMode('signin');
                 setStatus('idle');
                 setMessage(null);
-                setShowPassword(false);
               }}
             >
               Sign in
@@ -136,7 +136,6 @@ export default function LoginPage() {
                 setMode('signup');
                 setStatus('idle');
                 setMessage(null);
-                setShowPassword(false);
               }}
             >
               Register
@@ -158,36 +157,25 @@ export default function LoginPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  className="pr-9"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={
-                    mode === 'signup' ? 'new-password' : 'current-password'
-                  }
-                  required
-                  minLength={6}
-                  placeholder="At least 6 characters"
-                  value={password}
-                  onValueChange={setPassword}
-                />
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((visible) => !visible)}
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" aria-hidden />
-                  ) : (
-                    <Eye className="size-4" aria-hidden />
-                  )}
-                </button>
-              </div>
+              <PasswordInput
+                id="password"
+                autoComplete={
+                  mode === 'signup' ? 'new-password' : 'current-password'
+                }
+                value={password}
+                onValueChange={setPassword}
+              />
             </div>
+            {mode === 'signin' ? (
+              <p className="text-right text-sm">
+                <Link
+                  href="/forgot-password"
+                  className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </p>
+            ) : null}
             <Button
               type="submit"
               className="w-full"

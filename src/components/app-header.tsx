@@ -2,11 +2,28 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, Layers3, LogIn, LogOut, LayoutGrid } from "lucide-react";
+import {
+  BookOpen,
+  KeyRound,
+  Layers3,
+  LogIn,
+  LogOut,
+  LayoutGrid,
+  User,
+} from "lucide-react";
 
 import { PokeSashMark } from "@/components/brand/poke-sash-mark";
 import { ZoroarkThemeSwitch } from "@/components/brand/zoroark-theme-switch";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -75,16 +92,44 @@ export function AppHeader({
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ZoroarkThemeSwitch />
-          {email ? (
-            <span className="hidden text-xs text-muted-foreground md:inline">
-              {email}
-            </span>
-          ) : null}
           {signedIn ? (
-            <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={signOut}>
-              <LogOut className="hidden size-3.5 sm:inline" aria-hidden />
-              <span>Sign out</span>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="max-w-[14rem] px-2 sm:px-3"
+                    aria-label="Account"
+                  >
+                    <User className="size-3.5" aria-hidden />
+                    {email ? (
+                      <span className="hidden truncate md:inline">{email}</span>
+                    ) : (
+                      <span className="hidden sm:inline">Account</span>
+                    )}
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="w-52">
+                {email ? (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="truncate md:hidden">
+                      {email}
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                ) : null}
+                <DropdownMenuItem render={<Link href="/account/password" />}>
+                  <KeyRound />
+                  Change password
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={signOut}>
+                  <LogOut />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <Button
               size="sm"
