@@ -15,6 +15,8 @@ import {
   Loader2,
   Minus,
   MoreHorizontal,
+  PanelRight,
+  PanelRightClose,
   Pencil,
   Plus,
   Search,
@@ -95,6 +97,8 @@ import type {
   DeckFormat,
 } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
+
+const DECK_SEARCH_VISIBLE_KEY = "pokestash:deck-search-visible";
 
 function OwnershipToggle({
   value,
@@ -529,6 +533,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   const [coverOpen, setCoverOpen] = useState(false);
   const [tournamentOpen, setTournamentOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
+  const [searchVisible, setSearchVisible] = useState(true);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [nameEditing, setNameEditing] = useState(false);
   const [detailsCard, setDetailsCard] = useState<CardWithSet | null>(null);
@@ -538,6 +543,26 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
   useEffect(() => {
     if (deck?.name) setDeckName(deck.name);
   }, [deck?.name]);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(DECK_SEARCH_VISIBLE_KEY) === "0") {
+        setSearchVisible(false);
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  function persistSearchVisible(next: boolean) {
+    setSearchVisible(next);
+    if (!next) setMobileSearchOpen(false);
+    try {
+      window.localStorage.setItem(DECK_SEARCH_VISIBLE_KEY, next ? "1" : "0");
+    } catch {
+      /* storage unavailable */
+    }
+  }
 
   const ownedIds = useMemo(
     () => (ownedMap ? Array.from(ownedMap.keys()) : []),
@@ -763,6 +788,13 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         <span>Draft mode</span>
         <Checkbox checked={draftMode} />
       </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => persistSearchVisible(!searchVisible)}
+        className="justify-between gap-4"
+      >
+        <span>Card search</span>
+        <Checkbox checked={searchVisible} />
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -890,6 +922,20 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
               <Eye className="size-3.5" />
               View
             </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={searchVisible ? "Hide card search" : "Show card search"}
+              aria-pressed={searchVisible}
+              title={searchVisible ? "Hide card search" : "Show card search"}
+              onClick={() => persistSearchVisible(!searchVisible)}
+            >
+              {searchVisible ? (
+                <PanelRightClose className="size-4" />
+              ) : (
+                <PanelRight className="size-4" />
+              )}
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -963,7 +1009,7 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         </div>
 
         {/* Deck filters (desktop) */}
-        <div className="hidden border-t px-3 py-2 lg:block">
+        <div className="hidden items-center justify-between gap-2 border-t px-3 py-2 lg:flex">
           <OwnershipToggle
             value={deckOwnership}
             onChange={setDeckOwnership}
@@ -971,11 +1017,19 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
               id === "all" ? `All (${counts.total})` : id === "owned" ? "Owned" : "Unowned"
             }
           />
+          {searchVisible ? null : (
+            <DeckViewToggle value={deckView} onChange={setDeckView} />
+          )}
         </div>
       </header>
 
       {/* Limitless-style split: deck left, search right */}
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div
+        className={cn(
+          "grid min-h-0 flex-1",
+          searchVisible && "lg:grid-cols-[minmax(0,1fr)_380px]",
+        )}
+      >
         {/* LEFT: deck workspace */}
         <section className="min-h-0 overflow-hidden bg-card/40 lg:border-r">
           <ScrollArea className="h-full">
@@ -984,8 +1038,9 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
                 <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
                   <p className="text-sm font-medium">Empty deck</p>
                   <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                    Tap the search button to find cards. Tap the quantity badge
-                    to bump copies.
+                    {searchVisible
+                      ? "Tap the search button to find cards. Tap the quantity badge to bump copies."
+                      : "Turn on Card search from More options to add cards."}
                   </p>
                   <Button
                     variant="outline"
@@ -1043,36 +1098,38 @@ export function DeckBuilder({ deckId }: { deckId: string }) {
         </section>
 
         {/* RIGHT: search sidebar (desktop) */}
-        <aside className="hidden min-h-0 flex-col bg-card lg:flex">
-          <DeckSearchPanel
-            q={q}
-            setQ={setQ}
-            filters={filters}
-            setFilters={setFilters}
-            searchOwnership={searchOwnership}
-            setSearchOwnership={setSearchOwnership}
-            sets={sets}
-            debouncedQ={debouncedQ}
-            filtersOn={filtersOn}
-            filterCount={filterCount}
-            isFetching={isFetching}
-            catalog={catalog}
-            deckQtyByCard={deckQtyByCard}
-            ownedMap={ownedMap}
-            missing={missing}
-            onAddMissing={openAddMissing}
-            onAddCard={requestAddCard}
-            headerActions={
-              <>
-                <CardFilterSheet value={filters} onApply={setFilters} sets={sets} />
-                <DeckViewToggle value={deckView} onChange={setDeckView} />
-              </>
-            }
-          />
-        </aside>
+        {searchVisible ? (
+          <aside className="hidden min-h-0 flex-col bg-card lg:flex">
+            <DeckSearchPanel
+              q={q}
+              setQ={setQ}
+              filters={filters}
+              setFilters={setFilters}
+              searchOwnership={searchOwnership}
+              setSearchOwnership={setSearchOwnership}
+              sets={sets}
+              debouncedQ={debouncedQ}
+              filtersOn={filtersOn}
+              filterCount={filterCount}
+              isFetching={isFetching}
+              catalog={catalog}
+              deckQtyByCard={deckQtyByCard}
+              ownedMap={ownedMap}
+              missing={missing}
+              onAddMissing={openAddMissing}
+              onAddCard={requestAddCard}
+              headerActions={
+                <>
+                  <CardFilterSheet value={filters} onApply={setFilters} sets={sets} />
+                  <DeckViewToggle value={deckView} onChange={setDeckView} />
+                </>
+              }
+            />
+          </aside>
+        ) : null}
       </div>
 
-      {!mobileSearchOpen ? (
+      {searchVisible && !mobileSearchOpen ? (
         <Button
           type="button"
           size="icon-lg"
