@@ -92,7 +92,7 @@ async function fetchPage(path: string, revalidate: number) {
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
       Accept: "text/html",
-      "User-Agent": "Pokestash/1.0 (deck builder; links back to limitlesstcg.com)",
+      "User-Agent": "PokeSashTCG/1.0 (deck builder; links back to limitlesstcg.com)",
     },
     next: { revalidate },
   });

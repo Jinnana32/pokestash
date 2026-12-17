@@ -1,5 +1,5 @@
 /**
- * Prefixed table names so Pokestash can share a Supabase project safely.
+ * Prefixed table names so Poke Sash TCG can share a Supabase project safely.
  * Keep in sync with supabase/migrations/20260314000001_pokestash_prefixed.sql
  */
 export const tables = {

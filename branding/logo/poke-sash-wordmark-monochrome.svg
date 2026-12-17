@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="540" viewBox="0 0 1000 540">
+
+
+<g font-family="Arial, Helvetica, sans-serif" font-weight="900" font-style="italic" text-anchor="middle" fill="#171B2B">
+ <text x="500" y="205" font-size="150" letter-spacing="-7">POKE</text>
+ <text x="500" y="365" font-size="164" letter-spacing="-8">SASH</text>
+ <text x="500" y="465" font-size="78" letter-spacing="13">TCG</text>
+</g>
+<path d="M190 286 C300 236 392 248 493 294 C600 343 695 337 806 274" fill="none" stroke="#171B2B" stroke-width="28" stroke-linecap="round"/>
+
+</svg>

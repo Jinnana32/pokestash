@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Layers3, LogIn, LogOut, LayoutGrid } from "lucide-react";
 
+import { PokeSashMark } from "@/components/brand/poke-sash-mark";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -39,12 +40,10 @@ export function AppHeader({
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-4">
         <Link
           href={signedIn ? "/collection" : "/login"}
-          className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
+          className="flex shrink-0 items-center gap-2 font-heading font-semibold tracking-tight"
         >
-          <span className="inline-flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-            PS
-          </span>
-          <span className="hidden sm:inline">Pokestash</span>
+          <PokeSashMark className="size-7" />
+          <span className="hidden sm:inline">Poke Sash</span>
         </Link>
 
         {signedIn ? (

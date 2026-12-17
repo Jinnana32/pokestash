@@ -31,9 +31,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const { binder } = await loadBinder(id);
-  if (!binder) return { title: "Binder not found · Pokestash" };
+  if (!binder) return { title: "Binder not found" };
   return {
-    title: `${binder.name} · Pokestash`,
+    title: binder.name,
     description: binder.description ?? undefined,
     robots: binder.visibility === "public" ? undefined : { index: false },
   };

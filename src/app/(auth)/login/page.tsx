@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
+import { PokeSashWordmark } from '@/components/brand/poke-sash-wordmark';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -83,20 +84,21 @@ export default function LoginPage() {
     <div className="relative flex min-h-svh items-center justify-center px-4">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_oklch(0.92_0.04_200)_0%,_transparent_55%),radial-gradient(ellipse_at_bottom_right,_oklch(0.94_0.05_85)_0%,_transparent_45%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#E7B94F33_0%,_transparent_55%),radial-gradient(ellipse_at_bottom_right,_#E76C6533_0%,_transparent_45%)]"
       />
       <Card className="relative w-full max-w-md border-border/80 shadow-sm">
         <CardHeader className="space-y-3">
-          <div className="inline-flex size-10 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-            PS
-          </div>
-          <div>
-            <CardTitle className="text-2xl tracking-tight">Pokestash</CardTitle>
-            <CardDescription className="mt-1.5">
+          <PokeSashWordmark className="mx-auto h-auto w-[11.5rem]" />
+          <div className="text-center">
+            <CardTitle className="sr-only">Poke Sash TCG</CardTitle>
+            <CardDescription className="mt-1.5 font-heading text-sm font-medium tracking-wide text-foreground">
+              Collect. Build. Battle.
+            </CardDescription>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               {mode === 'signin'
                 ? 'Sign in with email and password.'
                 : 'Create a test account with any email.'}
-            </CardDescription>
+            </p>
           </div>
         </CardHeader>
         <CardContent className="space-y-5">

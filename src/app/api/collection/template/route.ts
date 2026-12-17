@@ -6,7 +6,7 @@ export async function GET() {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition":
-        'attachment; filename="pokestash-collection-template.csv"',
+        'attachment; filename="poke-sash-collection-template.csv"',
     },
   });
 }

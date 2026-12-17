@@ -1,0 +1,24 @@
+{
+  "name": "Poke Sash TCG",
+  "tagline": "Collect. Build. Battle.",
+  "colors": {
+    "midnight": "#171B2B",
+    "sashGold": "#E7B94F",
+    "cardCoral": "#E76C65",
+    "trainerBlue": "#7DA9DF",
+    "offWhite": "#F6F4EF",
+    "slate": "#687386",
+    "mint": "#83C6A5",
+    "lavender": "#A99BD5"
+  },
+  "typography": {
+    "display": "Space Grotesk",
+    "body": "Inter"
+  },
+  "brandPersonality": [
+    "playful",
+    "energetic",
+    "competitive"
+  ],
+  "audience": "Pok\u00e9mon TCG players"
+}

@@ -1,6 +1,6 @@
-# Pokestash
+# Poke Sash TCG
 
-Inventory your Pokémon TCG collection (binder / stash / bulk), then build decks from what you own. Missing cards stay visible but greyed out in draft mode — same idea as TCG Live / Limitless, with **your** card pool..
+Collect. Build. Battle. Inventory your Pokémon TCG collection (binder / stash / bulk), then build decks from what you own. Missing cards stay visible but greyed out in draft mode — same idea as TCG Live / Limitless, with **your** card pool.
 
 ## Stack
 
